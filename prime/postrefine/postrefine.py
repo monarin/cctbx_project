@@ -47,15 +47,21 @@ class postref_handler(object):
     img_filename_only = ''
     if pickle_filename: img_filename_only = os.path.basename(pickle_filename)
     txt_exception = ' {0:40} ==> '.format(img_filename_only)
+    from prime.postrefine.polarization import factors, resolve
+    beam = None
     #for dials integration pickles - also look for experimentxxx.json
     if "miller_index" in observations_pickle:
-      from dxtbx.model.experiment_list import ExperimentListFactory
       exp_json_file = os.path.join(os.path.dirname(pickle_filename),img_filename_only.split('_')[0]+'_refined_experiments.json')
+      modern_expt = os.path.splitext(pickle_filename)[0] + '.expt'
+      if os.path.isfile(modern_expt):
+        exp_json_file = modern_expt
       if os.path.isfile(exp_json_file):
-        experiments = ExperimentListFactory.from_json_file(exp_json_file)
+        from prime.postrefine.polarization import experiments_for
+        experiments = experiments_for(pickle_filename)
         dials_crystal = experiments[0].crystal
         detector = experiments[0].detector
         beam = experiments[0].beam
+        metadata = resolve(observations_pickle, iparams, beam=beam)
         crystal_symmetry = crystal.symmetry(
             unit_cell=dials_crystal.get_unit_cell().parameters(),
             space_group_symbol=str(iparams.target_space_group))
@@ -82,6 +88,7 @@ class postref_handler(object):
         return None, txt_exception
     else:
       #for cctbx.xfel proceed as usual
+      metadata = resolve(observations_pickle, iparams)
       observations = observations_pickle["observations"][0]
       detector_distance_mm = observations_pickle['distance']
       mm_predictions = iparams.pixel_size_mm*(observations_pickle['mapped_predictions'][0])
@@ -95,7 +102,14 @@ class postref_handler(object):
       wavelength = observations_pickle["wavelength"]
       crystal_init_orientation = observations_pickle["current_orientation"][0]
     #continue reading...
-    if iparams.flag_LP_correction and "observations" in observations_pickle:
+    if metadata is not None:
+      P = factors(metadata)
+      if len(P) != observations.size():
+        from libtbx.utils import Sorry
+        raise Sorry('Polarization s1 vectors must match the observation count.')
+      observations = observations.customized_copy(
+        data=observations.data()/P, sigmas=observations.sigmas()/P)
+    elif iparams.flag_LP_correction and "observations" in observations_pickle:
       fx = 1 - iparams.polarization_horizontal_fraction
       fy = 1 - fx
       if fx > 1.0 or fx < 0:
@@ -220,7 +234,7 @@ class postref_handler(object):
 
   def postrefine_by_frame(self, frame_no, pickle_filename, iparams, miller_array_ref, pres_in, avg_mode):
     #1. Prepare data
-    observations_pickle = read_frame(pickle_filename)
+    observations_pickle = read_frame(pickle_filename, iparams)
     pickle_filepaths = pickle_filename.split('/')
     img_filename_only = pickle_filepaths[len(pickle_filepaths)-1]
     txt_exception = ' {0:40} ==> '.format(img_filename_only)
@@ -323,7 +337,7 @@ class postref_handler(object):
     return pres, txt_postref
 
   def calc_mean_intensity(self, pickle_filename, iparams, avg_mode):
-    observations_pickle = read_frame(pickle_filename)
+    observations_pickle = read_frame(pickle_filename, iparams)
     pickle_filepaths = pickle_filename.split('/')
     txt_exception = ' {0:40} ==> '.format(pickle_filepaths[len(pickle_filepaths)-1])
     if observations_pickle is None:
@@ -345,7 +359,7 @@ class postref_handler(object):
     return mean_I, txt_exception+'ok'
 
   def scale_frame_by_mean_I(self, frame_no, pickle_filename, iparams, mean_of_mean_I, avg_mode):
-    observations_pickle = read_frame(pickle_filename)
+    observations_pickle = read_frame(pickle_filename, iparams)
     pickle_filepaths = pickle_filename.split('/')
     img_filename_only = pickle_filepaths[len(pickle_filepaths)-1]
     txt_exception = ' {0:40} ==> '.format(img_filename_only)
