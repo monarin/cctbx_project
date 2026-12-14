@@ -1,7 +1,16 @@
 # Basic syntax checks
 
 name: clutter_and_syntax
-on: [push, workflow_dispatch]
+on:
+  pull_request:
+    branches:
+      - master
+      - codex/prime-development
+  push:
+    branches:
+      - master
+      - codex/prime-development
+  workflow_dispatch:
 
 jobs:
   check_clutter:
