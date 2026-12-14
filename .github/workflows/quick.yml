@@ -306,7 +306,7 @@ jobs:
             --artifact-name phenix_examples ^
             --local-filename phenix_examples.zip
           if %errorlevel% neq 0 exit /b %errorlevel%
-          unzip phenix_examples.zip
+          python -m zipfile -e phenix_examples.zip .
           if %errorlevel% neq 0 exit /b %errorlevel%
           del phenix_examples.zip
           if %errorlevel% neq 0 exit /b %errorlevel%
@@ -317,7 +317,7 @@ jobs:
             --artifact-name phenix_regression ^
             --local-filename phenix_regression.zip
           if %errorlevel% neq 0 exit /b %errorlevel%
-          unzip phenix_regression.zip
+          python -m zipfile -e phenix_regression.zip .
           if %errorlevel% neq 0 exit /b %errorlevel%
           del phenix_regression.zip
           if %errorlevel% neq 0 exit /b %errorlevel%
