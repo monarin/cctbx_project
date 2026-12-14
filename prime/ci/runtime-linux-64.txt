@@ -1,0 +1,5 @@
+# DIALS imports these packages when PRIME uses its polarization correction.
+# Supplement the cctbx Python 3.11 Linux lockfile without re-solving it.
+@EXPLICIT
+https://conda.anaconda.org/conda-forge/noarch/tabulate-0.10.0-pyhcf101f3_0.conda#3b887b7b3468b0f494b4fad40178b043
+https://conda.anaconda.org/conda-forge/noarch/tqdm-4.70.1-pyhfa0c392_0.conda#ffc91f29264eeb8d3ba96fdc897316c3

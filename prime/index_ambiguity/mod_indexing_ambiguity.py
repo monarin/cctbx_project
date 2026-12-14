@@ -49,7 +49,7 @@ class indamb_handler(object):
     return alternates
 
   def get_observations(self, pickle_filename, iparams):
-    main_obs_pickle = read_frame(pickle_filename)
+    main_obs_pickle = read_frame(pickle_filename, iparams)
     prh = postref_handler()
     avg_mode = 'average'
     try:

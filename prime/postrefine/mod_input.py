@@ -18,8 +18,8 @@ master_phil = iotbx.phil.parse("""
 data = None
   .type = path
   .multiple = True
-  .help = Directory containing integrated data in pickle format.  Repeat to \
-    specify additional directories.
+  .help = "Directory, glob or list of integrated frames, or a .refl file. \
+    Repeat to specify additional inputs; .refl files need matching models."
   .style = input_list
 run_no = None
   .type = path
@@ -391,8 +391,24 @@ voigt_nu = 0.5
   .expert_level = 2
 polarization_horizontal_fraction = 1.0
   .type = float
-  .help = Polarization fraction in horizontal direction.
+  .help = Polarization fraction in horizontal direction. See prime/docs/polarization_geometry.md.
   .expert_level = 2
+scireview {
+  polarization {
+    model = *legacy vector
+      .type = choice
+      .help = Polarization correction model. See prime/docs/polarization_geometry.md.
+    fraction = None
+      .type = float
+      .help = DIALS polarization fraction (0.5 unpolarized), required for legacy pickles. See prime/docs/polarization_geometry.md.
+    normal = None
+      .type = floats(size=3)
+      .help = Override the polarization plane normal in the lab frame. See prime/docs/polarization_geometry.md.
+    check_consistency = False
+      .type = bool
+      .help = Stop if the stored normal contradicts the horizontal fraction. See prime/docs/polarization_geometry.md.
+  }
+}
 flag_output_verbose = False
   .type = bool
   .help = Output full detail of the refinement results.
@@ -537,7 +553,7 @@ def process_input(argv=None, flag_mkdir=True):
     try:
       frame_files = read_pickles(params.data)
       frame_0 = frame_files[0]
-      int_pickle = read_frame(frame_0)
+      int_pickle = read_frame(frame_0, params)
       params.pixel_size_mm = int_pickle['pixel_size']
       print ('Info: Found pixel size in the integration pickles (override pixel_size_mm=%10.8f)'%(params.pixel_size_mm))
     except Exception:
@@ -546,6 +562,13 @@ def process_input(argv=None, flag_mkdir=True):
   #check sigma rejection
   if params.sigma_rejection < 5:
       print("Warning: sigma below 5 will result in discarding too many reflections")
+
+  # Validate polarization before any indexing or refinement applies it.
+  import io
+  from prime.postrefine.polarization import dataset_provenance
+  polarization_log = io.StringIO()
+  if flag_mkdir:
+    dataset_provenance(read_pickles(params.data), params, polarization_log)
 
   #generate run_no folder
   if not params.run_no:
@@ -588,6 +611,7 @@ def process_input(argv=None, flag_mkdir=True):
   for one_output in output:
     txt_out += one_output + '\n'
 
+  txt_out += polarization_log.getvalue()
   return params, txt_out
 
 def read_pickles(data):
@@ -598,14 +622,26 @@ def read_pickles(data):
     if p.find('tar') >= 0: is_tar = True
     if os.path.isdir(p) == False:
       if os.path.isfile(p):
-        #read all file paths in the given input file
-        with open(p,'r') as f: file_list = f.read().splitlines()
+        if p.endswith('.refl'):
+          file_list = [p]
+        else:
+          #read all file paths in the given input file
+          with open(p,'r') as f: file_list = f.read().splitlines()
       else:
         # p is a glob
         file_list = glob.glob(p)
     else:
       file_list = glob.glob(os.path.join(p,'*'))
     frame_files.extend(file_list)
+  # DIALS model companions describe frames; they are not integration inputs.
+  model_files = set()
+  for filename in frame_files:
+    if filename.endswith('.refl'):
+      model_files.add(os.path.splitext(filename)[0] + '.expt')
+      model_files.add(os.path.join(os.path.dirname(filename),
+        os.path.basename(filename).split('_')[0] + '_refined_experiments.json'))
+  frame_files = [filename for filename in frame_files
+                 if filename not in model_files]
   if len(frame_files) == 0:
     raise InvalidData("Error: no integration results found in the specified data parameter.")
   if not is_tar: return frame_files
@@ -616,12 +652,15 @@ def read_pickles(data):
       tar_files.append(tar_filename+':ind'+str(myindex))
   return tar_files
 
-def read_frame(frame_file):
+def read_frame(frame_file, iparams=None):
   '''
   A frame_file can be .pickle or .tar:ind#no.
   Read accordingly and return integration pickle
   '''
   observations_pickle = None
+  if iparams is not None and frame_file.endswith('.refl'):
+    from dials.array_family import flex
+    return flex.reflection_table.from_file(frame_file)
   try:
     if frame_file.endswith('.pickle'):
       observations_pickle = pickle.load(open(frame_file,"rb"))
@@ -633,6 +672,8 @@ def read_frame(frame_file):
   except Exception:
     print ("Warning: unable to read %s"%(frame_file))
     pass
+  if iparams is not None and observations_pickle is not None and 'miller_index' in observations_pickle:
+    return observations_pickle
   if any([len(obs.data()) == 0 for obs in observations_pickle['observations']]):
     print ("Empty file %s"%(frame_file))
     return

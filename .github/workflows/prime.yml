@@ -63,7 +63,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/conda_pkgs_dir
-          key: prime-conda-${{ runner.os }}-${{ hashFiles('modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt') }}
+          key: prime-conda-${{ runner.os }}-${{ hashFiles('modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt', 'modules/cctbx_project/prime/ci/runtime-linux-64.txt') }}
       - name: Create pinned build environment
         shell: bash -el {0}
         run: |
@@ -71,7 +71,10 @@ jobs:
           mkdir -p logs
           conda create -y --prefix "$GITHUB_WORKSPACE/conda_base" \
             --file modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt \
+            --file modules/cctbx_project/prime/ci/runtime-linux-64.txt \
             2>&1 | tee logs/environment.log
+          "$GITHUB_WORKSPACE/conda_base/bin/python" -c \
+            "import tabulate, tqdm; print(tabulate.__version__, tqdm.__version__)"
       - name: Fetch dependency sources
         run: |
           python modules/cctbx_project/prime/ci/bootstrap.py sources \
@@ -92,9 +95,9 @@ jobs:
         uses: actions/cache@v5
         with:
           path: build
-          key: prime-build-v1-${{ steps.cache-key.outputs.image }}-${{ hashFiles('modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt', 'modules/cctbx_project/prime/ci/bootstrap.py', 'modules/cctbx_project/**/SConscript', 'modules/cctbx_project/**/libtbx_config') }}-${{ steps.cache-key.outputs.dependencies }}-${{ github.sha }}
+          key: prime-build-v1-${{ steps.cache-key.outputs.image }}-${{ hashFiles('modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt', 'modules/cctbx_project/prime/ci/runtime-linux-64.txt', 'modules/cctbx_project/prime/ci/bootstrap.py', 'modules/cctbx_project/**/SConscript', 'modules/cctbx_project/**/libtbx_config') }}-${{ steps.cache-key.outputs.dependencies }}-${{ github.sha }}
           restore-keys: |
-            prime-build-v1-${{ steps.cache-key.outputs.image }}-${{ hashFiles('modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt', 'modules/cctbx_project/prime/ci/bootstrap.py', 'modules/cctbx_project/**/SConscript', 'modules/cctbx_project/**/libtbx_config') }}-${{ steps.cache-key.outputs.dependencies }}-
+            prime-build-v1-${{ steps.cache-key.outputs.image }}-${{ hashFiles('modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt', 'modules/cctbx_project/prime/ci/runtime-linux-64.txt', 'modules/cctbx_project/prime/ci/bootstrap.py', 'modules/cctbx_project/**/SConscript', 'modules/cctbx_project/**/libtbx_config') }}-${{ steps.cache-key.outputs.dependencies }}-
       - name: Build PRIME and dependencies
         run: |
           python modules/cctbx_project/prime/ci/bootstrap.py build \

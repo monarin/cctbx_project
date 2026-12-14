@@ -16,7 +16,11 @@ inside cctbx_project also need to pass PRIME tests.
 configuration. PRIME requires XFEL, DIALS/dxtbx, and cctbx/scitbx. Optional modules
 selected by that configuration may also build. This is not a standalone PRIME
 binary or a promise of a minimal dependency graph. Dependency test suites do not
-run. The existing cctbx Python 3.11 conda lockfile supplies build packages; the
+run. The existing cctbx Python 3.11 conda lockfile supplies build packages.
+`runtime-linux-64.txt` adds pinned `tabulate` and `tqdm` packages required by
+DIALS's integration imports. Both explicit files are installed together without
+re-solving the build environment, and both participate in the cache keys.
+An import check catches missing runtime packages before compilation. The
 bootstrap source downloader supplies the other sources. DIALS/dxtbx use the
 bootstrap's selected release branch, and all Git source revisions are recorded
 in the uploaded evidence. External sources are not fully pinned to commits.
@@ -36,7 +40,8 @@ packages into that workspace only.
 
 ```sh
 conda create -y --prefix "$PWD/conda_base" \
-  --file modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt
+  --file modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt \
+  --file modules/cctbx_project/prime/ci/runtime-linux-64.txt
 python3 modules/cctbx_project/prime/ci/bootstrap.py sources
 CCTBX_SKIP_CHEMDATA_CACHE_REBUILD=1 \
   python3 modules/cctbx_project/prime/ci/bootstrap.py build
