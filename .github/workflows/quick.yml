@@ -1,7 +1,16 @@
 # Quick checks that run the defaults for bootstrap.py for linux, macOS and Windows
 
 name: quick
-on: [push, workflow_dispatch]
+on:
+  pull_request:
+    branches:
+      - master
+      - codex/prime-development
+  push:
+    branches:
+      - master
+      - codex/prime-development
+  workflow_dispatch:
 
 jobs:
   download_source:
@@ -297,7 +306,7 @@ jobs:
             --artifact-name phenix_examples ^
             --local-filename phenix_examples.zip
           if %errorlevel% neq 0 exit /b %errorlevel%
-          unzip phenix_examples.zip
+          python -m zipfile -e phenix_examples.zip .
           if %errorlevel% neq 0 exit /b %errorlevel%
           del phenix_examples.zip
           if %errorlevel% neq 0 exit /b %errorlevel%
@@ -308,7 +317,7 @@ jobs:
             --artifact-name phenix_regression ^
             --local-filename phenix_regression.zip
           if %errorlevel% neq 0 exit /b %errorlevel%
-          unzip phenix_regression.zip
+          python -m zipfile -e phenix_regression.zip .
           if %errorlevel% neq 0 exit /b %errorlevel%
           del phenix_regression.zip
           if %errorlevel% neq 0 exit /b %errorlevel%
