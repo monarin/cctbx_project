@@ -5,11 +5,9 @@ on:
   pull_request:
     branches:
       - master
-      - codex/prime-development
   push:
     branches:
       - master
-      - codex/prime-development
   workflow_dispatch:
 
 jobs:
