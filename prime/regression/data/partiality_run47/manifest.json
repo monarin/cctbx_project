@@ -1,0 +1,310 @@
+{
+  "version": 1,
+  "dataset": "CXIDB 246, mfxl1013621, run 47; five development frames",
+  "software": {
+    "cctbx_project": {
+      "sha": "009dc7a27f5c4ff39e7a7631028586031b8bf16d",
+      "status": ""
+    },
+    "dials": {
+      "sha": "7803a0a0dd75d7b89774301b3e92f4826c2e22a5",
+      "status": ""
+    },
+    "dxtbx": {
+      "sha": "9761ba99a23800bd1a45961f5cdcedce86b88805",
+      "status": ""
+    }
+  },
+  "reference_partiality_module_sha256": "b688c61b55b31318fc25778293084e0e52b37d3248ce32608624f2f8f5203b08",
+  "source_fixture_manifest_sha256": "b8e5b76b19fd7494c6caaf6a8f0c88dae2260de305d6c9f2d99e50159d2a2288",
+  "source_reference_manifest_sha256": "99be133847fbb91b53c6f87decb3dab1eea13d70a21c9f59c1cf302612b3cf46",
+  "selection": "3<=d<=10 A; input I/sigma>1.5",
+  "polarization": "DIALS lp, frozen identically for both implementations",
+  "retained_rows": 5710,
+  "original_archive": {
+    "file": "integration_pickles.tar.gz",
+    "sha256": "9aa9bca301ffb2498911a9937bd5d7ac6f04a9dd74e4bc5b1fc3537a378adb24"
+  },
+  "frames": [
+    {
+      "tag": "r47_0001",
+      "fixture": "r47_0001.npz",
+      "fixture_sha256": "26cd9091e559bd05f76b2744d89fd868f13a9b335284ff1fabd667704e998336",
+      "original_pickle": {
+        "file": "int-0-r47_0001.pickle",
+        "sha256": "4ab4b6a17c223e55a29db5b09df0ad8fc432d7aab713472cacc76a80beefc3a1",
+        "bytes": 1015804
+      },
+      "params": {
+        "unit_cell": [
+          116.73805311115231,
+          220.5321746028617,
+          306.4129404485795,
+          90.0,
+          90.00000000000001,
+          90.00000000000001
+        ],
+        "reciprocal_matrix": [
+          0.002417423647962325,
+          -0.003995270016185921,
+          -0.0012386455087665456,
+          0.006075016092505308,
+          0.0020769039936155025,
+          -0.0017491933966127054,
+          0.005534419855173397,
+          -0.0005346477217325869,
+          0.0024610906534184578
+        ],
+        "wavelength": 1.3179230141439569,
+        "detector_distance_mm": 199.93846660390864,
+        "r0": 0.0004250084842834317,
+        "re": 0.003,
+        "nu": 0.5,
+        "rotx": 0.0,
+        "roty": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "G": 1.0,
+        "B": 0.0,
+        "model": "Lorentzian",
+        "beam_divergence": false,
+        "partiality_min": 0.1,
+        "flag_volume_correction": false
+      },
+      "selected_rows": 2167,
+      "retained_rows": 2167,
+      "experiment_sha256": "684e9daf17813d88fee544beacc916f74834aee6da0aa49e794bd9113ac1ebfb",
+      "reflection_table_sha256": "ed6b7051abbf1927bdb2e461e4440e5dc424c74397e2b95a5f4232f68b4251a9",
+      "polarization_normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "polarization_fraction": 0.999
+    },
+    {
+      "tag": "r47_0002",
+      "fixture": "r47_0002.npz",
+      "fixture_sha256": "a6f9a8576b5ae8d161b29233dbe8dc9d648681f1391292cff8874160104e610b",
+      "original_pickle": {
+        "file": "int-0-r47_0002.pickle",
+        "sha256": "8683f3a0d144f4225b4938bc4da69145c13b4d71834e9d1d0662b37972a127d7",
+        "bytes": 825248
+      },
+      "params": {
+        "unit_cell": [
+          133.82337655793262,
+          229.0605533915705,
+          283.1909156376804,
+          90.00000000000003,
+          89.99999999999999,
+          90.00000000000003
+        ],
+        "reciprocal_matrix": [
+          -0.002171452788695178,
+          0.0024662751966229544,
+          -0.0027270616659905668,
+          0.004746490526461013,
+          -0.002137972141691219,
+          -0.0021089825868417095,
+          -0.005347374575895043,
+          -0.0028992292291730227,
+          -0.000764595812641782
+        ],
+        "wavelength": 1.3147369144862278,
+        "detector_distance_mm": 199.93846660390864,
+        "r0": 0.00035921640753875143,
+        "re": 0.003,
+        "nu": 0.5,
+        "rotx": 0.0,
+        "roty": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "G": 1.0,
+        "B": 0.0,
+        "model": "Lorentzian",
+        "beam_divergence": false,
+        "partiality_min": 0.1,
+        "flag_volume_correction": false
+      },
+      "selected_rows": 1129,
+      "retained_rows": 1129,
+      "experiment_sha256": "7fe4822c4328628e0706bd27fa7a313a77b866e0c3b0056f2217a85ba88c9d50",
+      "reflection_table_sha256": "758cfad4a005a04272d38d9394b42fc57e47f76c868d4264722eb27332e4c703",
+      "polarization_normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "polarization_fraction": 0.999
+    },
+    {
+      "tag": "r47_0003",
+      "fixture": "r47_0003.npz",
+      "fixture_sha256": "5f998de4bec5d9d8d447f0245a0325dd4c4dbe679afbbe01bae62d8ba6a7fb4f",
+      "original_pickle": {
+        "file": "int-0-r47_0003.pickle",
+        "sha256": "4a92368809ed790f53d60d941fcdccb7c77c40bdc1c3575076d2e2f0c0d5d1b9",
+        "bytes": 400617
+      },
+      "params": {
+        "unit_cell": [
+          117.41377472241012,
+          222.49677470504488,
+          309.3658058798833,
+          90.00000000000001,
+          90.00000000000003,
+          90.00000000000001
+        ],
+        "reciprocal_matrix": [
+          0.0064572129435193255,
+          -0.001130339273163651,
+          -0.0019446542883981078,
+          -0.0038504394269626516,
+          0.002076966419963286,
+          -0.0024660988745818673,
+          0.004001987372274245,
+          0.00382211970060571,
+          0.0007649905458088966
+        ],
+        "wavelength": 1.3180816282489396,
+        "detector_distance_mm": 199.93846660390864,
+        "r0": 0.00018970360691708898,
+        "re": 0.003,
+        "nu": 0.5,
+        "rotx": 0.0,
+        "roty": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "G": 1.0,
+        "B": 0.0,
+        "model": "Lorentzian",
+        "beam_divergence": false,
+        "partiality_min": 0.1,
+        "flag_volume_correction": false
+      },
+      "selected_rows": 666,
+      "retained_rows": 666,
+      "experiment_sha256": "c959f27bcf195a4922bd5fbdbb5c56ecb173e2ccb549eeae301aff074f09e254",
+      "reflection_table_sha256": "dd602083e3c2fd483cdda9dd0f14f1d87782bd6b4ad08eedf8e5246c8ccd2688",
+      "polarization_normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "polarization_fraction": 0.999
+    },
+    {
+      "tag": "r47_0012",
+      "fixture": "r47_0012.npz",
+      "fixture_sha256": "7aa3cf578c99f21ef450007f74cc25e38a678db15ca33263cb9638d8b180c36d",
+      "original_pickle": {
+        "file": "int-0-r47_0012.pickle",
+        "sha256": "c49037d842ea7a60569c274f382bc4993984810e74a163637a9648b5ea89d9bf",
+        "bytes": 1188436
+      },
+      "params": {
+        "unit_cell": [
+          117.24319840239819,
+          222.13271695159526,
+          302.2450243584966,
+          90.00000000000001,
+          90.00000000000001,
+          90.0
+        ],
+        "reciprocal_matrix": [
+          0.00811038133562065,
+          -0.0013670136627261264,
+          -0.0001986622205855682,
+          -0.0025717322941336794,
+          -0.004288097188623926,
+          0.0001395790527537882,
+          -0.0005970888786314248,
+          -9.908755205760732e-05,
+          -0.003299653358135688
+        ],
+        "wavelength": 1.316038034600811,
+        "detector_distance_mm": 199.93846660390864,
+        "r0": 0.0004094229800222257,
+        "re": 0.003,
+        "nu": 0.5,
+        "rotx": 0.0,
+        "roty": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "G": 1.0,
+        "B": 0.0,
+        "model": "Lorentzian",
+        "beam_divergence": false,
+        "partiality_min": 0.1,
+        "flag_volume_correction": false
+      },
+      "selected_rows": 798,
+      "retained_rows": 798,
+      "experiment_sha256": "5df3c8a2adeacb0df405c8376292d715a79ff6335014a037cedd3ea1db85587c",
+      "reflection_table_sha256": "57e43cbbd6196371696b22ea95a71a269a8722758cde544a3ba602bc16be78f6",
+      "polarization_normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "polarization_fraction": 0.999
+    },
+    {
+      "tag": "r47_0015",
+      "fixture": "r47_0015.npz",
+      "fixture_sha256": "07935f2ede3c203d360e17a19964fcba2b2d0b254f836bbda88d021f7f443b2d",
+      "original_pickle": {
+        "file": "int-0-r47_0015.pickle",
+        "sha256": "51f7a4e72cb292553ff9764fe154b6deee7e239f87535e27863039cec21f0680",
+        "bytes": 1010512
+      },
+      "params": {
+        "unit_cell": [
+          118.42457726496383,
+          220.6860030656491,
+          307.32696034479056,
+          90.00000000000001,
+          90.00000000000001,
+          90.00000000000001
+        ],
+        "reciprocal_matrix": [
+          -0.00372799093314817,
+          -0.0028535213156880785,
+          -0.00207974495092032,
+          0.003457517853630299,
+          0.0022314615624615605,
+          -0.0024989952442585547,
+          0.006741813647630397,
+          -0.0027222971063256187,
+          0.00013157443964374608
+        ],
+        "wavelength": 1.3187128158470127,
+        "detector_distance_mm": 199.93846660390864,
+        "r0": 0.0005143320037167576,
+        "re": 0.003,
+        "nu": 0.5,
+        "rotx": 0.0,
+        "roty": 0.0,
+        "ry": 0.0,
+        "rz": 0.0,
+        "G": 1.0,
+        "B": 0.0,
+        "model": "Lorentzian",
+        "beam_divergence": false,
+        "partiality_min": 0.1,
+        "flag_volume_correction": false
+      },
+      "selected_rows": 950,
+      "retained_rows": 950,
+      "experiment_sha256": "96ec31ca2fc68685b3d14d81c327ee2d41540a1cf7789ef3c1acd770b4acfc08",
+      "reflection_table_sha256": "6fde9dd3467cb24e0c50a556ff566c9d43838400d1dbe7d1082d8c70e9e979c8",
+      "polarization_normal": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "polarization_fraction": 0.999
+    }
+  ]
+}
