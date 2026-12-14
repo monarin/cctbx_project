@@ -1,7 +1,16 @@
 # Quick checks that run the defaults for bootstrap.py for linux, macOS and Windows
 
 name: quick
-on: [push, workflow_dispatch]
+on:
+  pull_request:
+    branches:
+      - master
+      - codex/prime-development
+  push:
+    branches:
+      - master
+      - codex/prime-development
+  workflow_dispatch:
 
 jobs:
   download_source:
