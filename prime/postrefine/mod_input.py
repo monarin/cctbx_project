@@ -391,22 +391,22 @@ voigt_nu = 0.5
   .expert_level = 2
 polarization_horizontal_fraction = 1.0
   .type = float
-  .help = Polarization fraction in horizontal direction.
+  .help = Polarization fraction in horizontal direction. See prime/docs/polarization_geometry.md.
   .expert_level = 2
 scireview {
   polarization {
     model = *legacy vector
       .type = choice
-      .help = Polarization correction model.
+      .help = Polarization correction model. See prime/docs/polarization_geometry.md.
     fraction = None
       .type = float
-      .help = DIALS polarization fraction (0.5 unpolarized), required for legacy pickles.
+      .help = DIALS polarization fraction (0.5 unpolarized), required for legacy pickles. See prime/docs/polarization_geometry.md.
     normal = None
       .type = floats(size=3)
-      .help = Override the polarization plane normal in the lab frame.
+      .help = Override the polarization plane normal in the lab frame. See prime/docs/polarization_geometry.md.
     check_consistency = False
       .type = bool
-      .help = Stop if the stored normal contradicts the horizontal fraction.
+      .help = Stop if the stored normal contradicts the horizontal fraction. See prime/docs/polarization_geometry.md.
   }
 }
 flag_output_verbose = False
