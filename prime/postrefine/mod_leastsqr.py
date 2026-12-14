@@ -70,7 +70,7 @@ class leastsqr_handler(object):
 
   def get_filtered_data(self, filter_mode, filter_params,
                         observations_in, alpha_angle_in,
-                        spot_pred_x_mm_in, spot_pred_y_mm_in,
+                        s1_obs_in,
                         I_ref_in, partiality_in=False):
     if filter_mode == 'resolution':
       i_sel = observations_in.resolution_filter_selection(d_min=filter_params[0],\
@@ -81,14 +81,13 @@ class leastsqr_handler(object):
       i_sel = partiality_in > filter_params[0]
     observations_out = observations_in.select(i_sel)
     alpha_angle_out = alpha_angle_in.select(i_sel)
-    spot_pred_x_mm_out = spot_pred_x_mm_in.select(i_sel)
-    spot_pred_y_mm_out = spot_pred_y_mm_in.select(i_sel)
+    s1_obs_out = s1_obs_in.select(i_sel)
     I_ref_out = I_ref_in.select(i_sel)
-    return observations_out, alpha_angle_out, spot_pred_x_mm_out, spot_pred_y_mm_out, I_ref_out
+    return observations_out, alpha_angle_out, s1_obs_out, I_ref_out
 
   def optimize_scalefactors(self, I_r_flex, observations_original,
               wavelength, crystal_init_orientation,
-              alpha_angle, spot_pred_x_mm, spot_pred_y_mm, iparams,
+              alpha_angle, s1_obs, iparams,
               pres_in, observations_non_polar, detector_distance_mm, const_params):
     ph = partiality_handler()
     pr_d_min = iparams.postref.scale.d_min
@@ -96,15 +95,13 @@ class leastsqr_handler(object):
     pr_sigma_min = iparams.postref.scale.sigma_min
     pr_partiality_min = iparams.postref.scale.partiality_min
     #filter by resolution
-    observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-        spot_pred_y_mm_sel, I_ref_sel = self.get_filtered_data(\
+    observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel = self.get_filtered_data(\
         'resolution', [pr_d_min, pr_d_max], observations_original, alpha_angle,\
-        spot_pred_x_mm, spot_pred_y_mm, I_r_flex)
+        s1_obs, I_r_flex)
     #filter by sigma
-    observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-        spot_pred_y_mm_sel, I_ref_sel = self.get_filtered_data(\
+    observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel = self.get_filtered_data(\
         'sigma', [pr_sigma_min], observations_original_sel, alpha_angle_sel,\
-        spot_pred_x_mm_sel, spot_pred_y_mm_sel, I_ref_sel)
+        s1_obs_sel, I_ref_sel)
     I_r_true = I_ref_sel[:]
     I_o_true = observations_original_sel.data()[:]
     if pres_in is not None:
@@ -114,7 +111,7 @@ class leastsqr_handler(object):
     refine_mode = 'scale_factor'
     xinp = flex.double([G,B])
     args = (I_r_true, observations_original_sel, wavelength, alpha_angle_sel,
-            crystal_init_orientation, spot_pred_x_mm_sel, spot_pred_y_mm_sel,
+            crystal_init_orientation, s1_obs_sel,
             detector_distance_mm, refine_mode, const_params, b0, None, iparams)
     lh = lbfgs_handler(current_x=xinp, args=args)
     G_fin, B_fin = (lh.x[0], lh.x[1])
@@ -130,11 +127,10 @@ class leastsqr_handler(object):
                                                                              alpha_angle,
                                                                              wavelength,
                                                                              crystal_init_orientation,
-                                                                             spot_pred_x_mm,
-                                                                             spot_pred_y_mm,
+                                                                             None, None,
                                                                              detector_distance_mm,
                                                                              iparams.partiality_model,
-                                                                             iparams.flag_beam_divergence)
+                                                                             iparams.flag_beam_divergence, s1_obs=s1_obs)
     I_o_init = ph.calc_full_refl(observations_original.data(), sin_theta_over_lambda_sq,
                               G, B, partiality_init, rs_init)
     I_o_fin = ph.calc_full_refl(observations_original.data(), sin_theta_over_lambda_sq,
@@ -155,7 +151,7 @@ class leastsqr_handler(object):
 
   def prepare_data_microcycle(self, refine_mode, iparams,
                         observations_original, alpha_angle,
-                        spot_pred_x_mm, spot_pred_y_mm,
+                        s1_obs,
                         I_r_flex, init_params, crystal_init_orientation,
                         wavelength, detector_distance_mm):
     #prepare data
@@ -184,15 +180,13 @@ class leastsqr_handler(object):
       pr_partiality_min = iparams.postref.allparams.partiality_min
       pr_uc_tol = iparams.postref.unit_cell.uc_tolerance
     #filter by resolution
-    observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-          spot_pred_y_mm_sel, I_ref_sel = self.get_filtered_data(\
+    observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel = self.get_filtered_data(\
             'resolution', [pr_d_min, pr_d_max], observations_original, alpha_angle,
-            spot_pred_x_mm, spot_pred_y_mm, I_r_flex)
+            s1_obs, I_r_flex)
     #filter by sigma
-    observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-              spot_pred_y_mm_sel, I_ref_sel = self.get_filtered_data(\
+    observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel = self.get_filtered_data(\
                 'sigma', [pr_sigma_min], observations_original_sel, alpha_angle_sel,
-                spot_pred_x_mm_sel, spot_pred_y_mm_sel, I_ref_sel)
+                s1_obs_sel, I_ref_sel)
     #extract refined parameters
     G, B, rotx, roty, ry, rz, r0, re, voigt_nu, a, b, c, alpha, beta, gamma = init_params
     #filter by partiality
@@ -204,22 +198,19 @@ class leastsqr_handler(object):
                                                                     ry, rz, r0, re, voigt_nu, two_theta,
                                                                     alpha_angle_sel, wavelength,
                                                                     crystal_init_orientation,
-                                                                    spot_pred_x_mm_sel,
-                                                                    spot_pred_y_mm_sel,
+                                                                    None, None,
                                                                     detector_distance_mm,
                                                                     iparams.partiality_model,
-                                                                    iparams.flag_beam_divergence)
-    observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-              spot_pred_y_mm_sel, I_ref_sel = self.get_filtered_data(\
+                                                                    iparams.flag_beam_divergence, s1_obs=s1_obs_sel)
+    observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel = self.get_filtered_data(\
                 'partiality', [pr_partiality_min], observations_original_sel,
-                alpha_angle_sel, spot_pred_x_mm_sel, spot_pred_y_mm_sel, I_ref_sel,
+                alpha_angle_sel, s1_obs_sel, I_ref_sel,
                 partiality_in=partiality_init)
-    return observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-              spot_pred_y_mm_sel, I_ref_sel
+    return observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel
 
   def optimize(self, I_r_flex, observations_original,
               wavelength, crystal_init_orientation,
-              alpha_angle, spot_pred_x_mm, spot_pred_y_mm, iparams,
+              alpha_angle, s1_obs, iparams,
               pres_in, observations_non_polar, detector_distance_mm):
     ph = partiality_handler()
     lph = lbfgs_partiality_handler()
@@ -241,15 +232,13 @@ class leastsqr_handler(object):
     pr_uc_tol = iparams.postref.allparams.uc_tolerance
     cs = observations_original.crystal_symmetry().space_group().crystal_system()
     #filter by resolution
-    observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-          spot_pred_y_mm_sel, I_ref_sel = self.get_filtered_data(\
+    observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel = self.get_filtered_data(\
             'resolution', [pr_d_min, pr_d_max], observations_original, alpha_angle,
-            spot_pred_x_mm, spot_pred_y_mm, I_r_flex)
+            s1_obs, I_r_flex)
     #filter by sigma
-    observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-              spot_pred_y_mm_sel, I_ref_sel = self.get_filtered_data(\
+    observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel = self.get_filtered_data(\
                 'sigma', [pr_sigma_min], observations_original_sel, alpha_angle_sel,
-                spot_pred_x_mm_sel, spot_pred_y_mm_sel, I_ref_sel)
+                s1_obs_sel, I_ref_sel)
     #initialize values only in the first sub cycle and the first refine step.
     spot_radius = ph.calc_spot_radius(sqr(crystal_init_orientation.reciprocal_matrix()),
                                                      observations_original_sel.indices(), wavelength)
@@ -264,8 +253,7 @@ class leastsqr_handler(object):
                                                             observations_original,
                                                             wavelength, crystal_init_orientation,
                                                             alpha_angle,
-                                                            spot_pred_x_mm,
-                                                            spot_pred_y_mm,
+                                                            s1_obs,
                                                             iparams,
                                                             pres_in,
                                                             observations_non_polar,
@@ -284,15 +272,13 @@ class leastsqr_handler(object):
                                                                     ry, rz, r0, re, voigt_nu, two_theta,
                                                                     alpha_angle_sel, wavelength,
                                                                     crystal_init_orientation,
-                                                                    spot_pred_x_mm_sel,
-                                                                    spot_pred_y_mm_sel,
+                                                                    None, None,
                                                                     detector_distance_mm,
                                                                     iparams.partiality_model,
-                                                                    iparams.flag_beam_divergence)
-    observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-              spot_pred_y_mm_sel, I_ref_sel = self.get_filtered_data(\
+                                                                    iparams.flag_beam_divergence, s1_obs=s1_obs_sel)
+    observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel = self.get_filtered_data(\
                 'partiality', [pr_partiality_min], observations_original_sel,
-                alpha_angle_sel, spot_pred_x_mm_sel, spot_pred_y_mm_sel, I_ref_sel,
+                alpha_angle_sel, s1_obs_sel, I_ref_sel,
                 partiality_in=partiality_init)
     I_r_true = I_ref_sel[:]
     I_o_true = observations_original_sel.data()[:]
@@ -300,7 +286,7 @@ class leastsqr_handler(object):
     const_params_uc = (G, B, rotx, roty, ry, rz, r0, re, voigt_nu)
     xinp_uc = lph.prep_input((a,b,c,alpha,beta,gamma), cs)
     args_uc = (I_r_true, observations_original_sel, wavelength, alpha_angle_sel,
-            crystal_init_orientation, spot_pred_x_mm_sel, spot_pred_y_mm_sel,
+            crystal_init_orientation, s1_obs_sel,
             detector_distance_mm, 'unit_cell', const_params_uc, B, miller_array_iso, iparams)
     uc_params_err = lph.func(xinp_uc, args_uc)
     init_residual_xy_err = flex.sum(uc_params_err**2)
@@ -309,7 +295,7 @@ class leastsqr_handler(object):
     xinp_all = flex.double([rotx, roty, ry, rz, r0, re, voigt_nu])
     xinp_all.extend(lph.prep_input((a,b,c,alpha,beta,gamma), cs))
     args_all = (I_r_true, observations_original_sel, wavelength, alpha_angle_sel,
-            crystal_init_orientation, spot_pred_x_mm_sel, spot_pred_y_mm_sel,
+            crystal_init_orientation, s1_obs_sel,
             detector_distance_mm, 'allparams', const_params_all, B, miller_array_iso, iparams)
     all_params_err = lph.func(xinp_all, args_all)
     init_residual_err = flex.sum(all_params_err**2)
@@ -323,10 +309,9 @@ class leastsqr_handler(object):
         refine_mode = refine_steps[j_refine_step]
         #prepare data
         init_params = (G, B, rotx, roty, ry, rz, r0, re, voigt_nu, a, b, c, alpha, beta, gamma)
-        observations_original_sel, alpha_angle_sel, spot_pred_x_mm_sel, \
-              spot_pred_y_mm_sel, I_ref_sel = self.prepare_data_microcycle(refine_mode, iparams,
+        observations_original_sel, alpha_angle_sel, s1_obs_sel, I_ref_sel = self.prepare_data_microcycle(refine_mode, iparams,
                         observations_original, alpha_angle,
-                        spot_pred_x_mm, spot_pred_y_mm,
+                        s1_obs,
                         I_r_flex, init_params, crystal_init_orientation,
                         wavelength, detector_distance_mm)
         I_r_true = I_ref_sel[:]
@@ -345,7 +330,7 @@ class leastsqr_handler(object):
           xinp.extend(lph.prep_input((a,b,c,alpha,beta,gamma), cs))
           const_params = (G,B)
         args=(I_r_true, observations_original_sel, wavelength, alpha_angle_sel,
-              crystal_init_orientation, spot_pred_x_mm_sel, spot_pred_y_mm_sel,
+              crystal_init_orientation, s1_obs_sel,
               detector_distance_mm, refine_mode, const_params, B, miller_array_iso, iparams)
         lh = lbfgs_handler(current_x=xinp, args=args)
         xopt = flex.double(list(lh.x))
@@ -365,7 +350,7 @@ class leastsqr_handler(object):
           const_params_uc = (G, B, rotx, roty, ry, rz, r0, re, voigt_nu)
           xinp_uc = lph.prep_input((a,b,c,alpha,beta,gamma), cs)
           args_uc = (I_r_true, observations_original_sel, wavelength, alpha_angle_sel,
-                  crystal_init_orientation, spot_pred_x_mm_sel, spot_pred_y_mm_sel,
+                  crystal_init_orientation, s1_obs_sel,
                   detector_distance_mm, 'unit_cell', const_params_uc, B, miller_array_iso, iparams)
           uc_params_err = lph.func(xinp_uc, args_uc)
           current_residual_xy_err = flex.sum(uc_params_err**2)
@@ -378,7 +363,7 @@ class leastsqr_handler(object):
           xinp.extend(lph.prep_input((a, b, c, alpha, beta, gamma), cs))
           const_params_all = (G,B)
           args_all = (I_r_true, observations_original_sel, wavelength, alpha_angle_sel,
-            crystal_init_orientation, spot_pred_x_mm_sel, spot_pred_y_mm_sel,
+            crystal_init_orientation, s1_obs_sel,
             detector_distance_mm, 'allparams', const_params_all, B, miller_array_iso, iparams)
           all_params_err = lph.func(xinp_all, args_all)
           current_residual_err = flex.sum(all_params_err**2)
@@ -412,8 +397,8 @@ class leastsqr_handler(object):
           observations_original.unit_cell(),0.0, 0.0,observations_original.indices(),
           0, 0, spot_radius, iparams.gamma_e, iparams.voigt_nu,
           two_theta, alpha_angle, wavelength,
-          crystal_init_orientation,spot_pred_x_mm, spot_pred_y_mm,detector_distance_mm,
-          iparams.partiality_model,iparams.flag_beam_divergence)
+          crystal_init_orientation,None, None,detector_distance_mm,
+          iparams.partiality_model,iparams.flag_beam_divergence, s1_obs=s1_obs)
       I_o_init = ph.calc_full_refl(observations_original.data(), sin_theta_over_lambda_sq,
                                 1, 0, partiality_init, rs_init)
     else:
@@ -421,15 +406,15 @@ class leastsqr_handler(object):
           pres_in.unit_cell,0.0, 0.0,observations_original.indices(),
           pres_in.ry, pres_in.rz,pres_in.r0, pres_in.re, pres_in.voigt_nu,
           two_theta, alpha_angle, wavelength,
-          crystal_init_orientation,spot_pred_x_mm, spot_pred_y_mm,detector_distance_mm,
-          iparams.partiality_model,iparams.flag_beam_divergence)
+          crystal_init_orientation,None, None,detector_distance_mm,
+          iparams.partiality_model,iparams.flag_beam_divergence, s1_obs=s1_obs)
       I_o_init = ph.calc_full_refl(observations_original.data(), sin_theta_over_lambda_sq,
                               pres_in.G, pres_in.B, partiality_init, rs_init)
     partiality_fin, delta_xy_fin, rs_fin, rh_fin = ph.calc_partiality_anisotropy_set(\
         unit_cell((a,b,c,alpha,beta,gamma)),rotx, roty,observations_original.indices(),
         ry, rz, r0, re, voigt_nu, two_theta, alpha_angle, wavelength,crystal_init_orientation,
-        spot_pred_x_mm, spot_pred_y_mm,detector_distance_mm,
-        iparams.partiality_model,iparams.flag_beam_divergence)
+        None, None,detector_distance_mm,
+        iparams.partiality_model,iparams.flag_beam_divergence, s1_obs=s1_obs)
     I_o_fin = ph.calc_full_refl(observations_original.data(), sin_theta_over_lambda_sq,
                               G, B, partiality_fin, rs_fin)
     SE_of_the_estimate = standard_error_of_the_estimate(I_r_flex,I_o_fin, 13)

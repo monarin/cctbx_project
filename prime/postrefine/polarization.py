@@ -202,7 +202,7 @@ def dataset_provenance(filenames, params, log):
     if 'miller_index' in frame:
       beam = experiments_for(filename)[0].beam
       if settings.model == 'legacy':
-        message = 'DIALS input: no polarization correction was applied (legacy).'
+        message = 'DIALS input: legacy polarization uses lab-frame ray azimuth when LP is on.'
         if message not in messages:
           messages.append(message)
     output = io.StringIO()

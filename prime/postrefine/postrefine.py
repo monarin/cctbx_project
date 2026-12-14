@@ -10,7 +10,7 @@ from cctbx import statistics
 from .mod_partiality import partiality_handler
 from .mod_lbfgs_partiality import lbfgs_partiality_handler
 from .mod_mx import mx_handler
-import math, os
+import os
 from .mod_input import read_frame
 from six.moves import range
 from six.moves import zip
@@ -48,59 +48,37 @@ class postref_handler(object):
     if pickle_filename: img_filename_only = os.path.basename(pickle_filename)
     txt_exception = ' {0:40} ==> '.format(img_filename_only)
     from prime.postrefine.polarization import factors, resolve
+    from prime.postrefine.geometry import read_geometry
+    geometry = read_geometry(observations_pickle, iparams.pixel_size_mm,
+                             input_name=pickle_filename)
     beam = None
-    #for dials integration pickles - also look for experimentxxx.json
-    if "miller_index" in observations_pickle:
-      exp_json_file = os.path.join(os.path.dirname(pickle_filename),img_filename_only.split('_')[0]+'_refined_experiments.json')
-      modern_expt = os.path.splitext(pickle_filename)[0] + '.expt'
-      if os.path.isfile(modern_expt):
-        exp_json_file = modern_expt
-      if os.path.isfile(exp_json_file):
-        from prime.postrefine.polarization import experiments_for
-        experiments = experiments_for(pickle_filename)
-        dials_crystal = experiments[0].crystal
-        detector = experiments[0].detector
-        beam = experiments[0].beam
-        metadata = resolve(observations_pickle, iparams, beam=beam)
-        crystal_symmetry = crystal.symmetry(
-            unit_cell=dials_crystal.get_unit_cell().parameters(),
-            space_group_symbol=str(iparams.target_space_group))
-        miller_set_all=miller.set(
-                    crystal_symmetry=crystal_symmetry,
-                    indices=observations_pickle['miller_index'],
-                    anomalous_flag=target_anomalous_flag)
-        observations = miller_set_all.array(
-                  data=observations_pickle['intensity.sum.value'],
-                  sigmas=flex.sqrt(observations_pickle['intensity.sum.variance'])).set_observation_type_xray_intensity()
-        detector_distance_mm = detector[0].get_distance()
-        alpha_angle_obs = flex.double([0]*len(observations.data()))
-        wavelength = beam.get_wavelength()
-        spot_pred_x_mm = observations_pickle['s1'] #a disguise of s1
-        spot_pred_y_mm = flex.double([0]*len(observations.data()))
-        #calculate the crystal orientation
-        O = sqr(dials_crystal.get_unit_cell().orthogonalization_matrix()).transpose()
-        R = sqr(dials_crystal.get_U()).transpose()
-        from cctbx.crystal_orientation import crystal_orientation, basis_type
-        crystal_init_orientation = crystal_orientation(O*R, basis_type.direct)
-      else:
-        txt_exception += exp_json_file+' not found'
-        print(txt_exception)
-        return None, txt_exception
+    detector_distance_mm = geometry.distance_mm
+    alpha_angle_obs = geometry.alpha
+    s1_obs = geometry.s1
+    if geometry.input_type == 'dials':
+      from prime.postrefine.polarization import experiments_for
+      experiment = experiments_for(pickle_filename)[0]
+      dials_crystal = experiment.crystal
+      beam = experiment.beam
+      crystal_symmetry = crystal.symmetry(
+        unit_cell=dials_crystal.get_unit_cell().parameters(),
+        space_group_symbol=str(iparams.target_space_group))
+      miller_set_all = miller.set(crystal_symmetry=crystal_symmetry,
+        indices=observations_pickle['miller_index'],
+        anomalous_flag=target_anomalous_flag)
+      observations = miller_set_all.array(
+        data=observations_pickle['intensity.sum.value'],
+        sigmas=flex.sqrt(observations_pickle['intensity.sum.variance'])
+        ).set_observation_type_xray_intensity()
+      wavelength = beam.get_wavelength()
+      from cctbx.crystal_orientation import crystal_orientation
+      # Use exactly the matrix stored by ConstructFrame for the same model.
+      crystal_init_orientation = crystal_orientation(dials_crystal.get_A(), True)
     else:
-      #for cctbx.xfel proceed as usual
-      metadata = resolve(observations_pickle, iparams)
-      observations = observations_pickle["observations"][0]
-      detector_distance_mm = observations_pickle['distance']
-      mm_predictions = iparams.pixel_size_mm*(observations_pickle['mapped_predictions'][0])
-      xbeam = observations_pickle["xbeam"]
-      ybeam = observations_pickle["ybeam"]
-      alpha_angle_obs = flex.double([math.atan(abs(pred[0]-xbeam)/abs(pred[1]-ybeam)) \
-                                     for pred in mm_predictions])
-      spot_pred_x_mm = flex.double([pred[0]-xbeam for pred in mm_predictions])
-      spot_pred_y_mm = flex.double([pred[1]-ybeam for pred in mm_predictions])
-      #Polarization correction
-      wavelength = observations_pickle["wavelength"]
-      crystal_init_orientation = observations_pickle["current_orientation"][0]
+      observations = observations_pickle['observations'][0]
+      wavelength = observations_pickle['wavelength']
+      crystal_init_orientation = observations_pickle['current_orientation'][0]
+    metadata = resolve(observations_pickle, iparams, beam=beam)
     #continue reading...
     if metadata is not None:
       P = factors(metadata)
@@ -109,15 +87,14 @@ class postref_handler(object):
         raise Sorry('Polarization s1 vectors must match the observation count.')
       observations = observations.customized_copy(
         data=observations.data()/P, sigmas=observations.sigmas()/P)
-    elif iparams.flag_LP_correction and "observations" in observations_pickle:
-      fx = 1 - iparams.polarization_horizontal_fraction
+    elif iparams.flag_LP_correction:
+      fx = iparams.polarization_horizontal_fraction
       fy = 1 - fx
       if fx > 1.0 or fx < 0:
         print('Horizontal polarization fraction is not correct. The value must be >= 0 and <= 1')
         print('No polarization correction. Continue with post-refinement')
       else:
-        phi_angle_obs = flex.double([math.atan2(pred[1]-ybeam, pred[0]-xbeam) \
-                                         for pred in mm_predictions])
+        phi_angle_obs = geometry.azimuth
         bragg_angle_obs = observations.two_theta(wavelength).data()
         P = ((fx*((flex.sin(phi_angle_obs)**2)+((flex.cos(phi_angle_obs)**2)*flex.cos(bragg_angle_obs)**2)))+\
           (fy*((flex.cos(phi_angle_obs)**2)+((flex.sin(phi_angle_obs)**2)*flex.cos(bragg_angle_obs)**2))))
@@ -156,8 +133,7 @@ class postref_handler(object):
     sys_absent_negate_flags = flex.bool([sys_absent_flag[1]==False for sys_absent_flag in observations.sys_absent_flags()])
     observations = observations.select(sys_absent_negate_flags)
     alpha_angle_obs = alpha_angle_obs.select(sys_absent_negate_flags)
-    spot_pred_x_mm = spot_pred_x_mm.select(sys_absent_negate_flags)
-    spot_pred_y_mm = spot_pred_y_mm.select(sys_absent_negate_flags)
+    s1_obs = s1_obs.select(sys_absent_negate_flags)
 
     #remove observations from rejection list
     if iparams.rejections:
@@ -174,22 +150,19 @@ class postref_handler(object):
             data=observations.data().select(i_sel_flag),
             sigmas=observations.sigmas().select(i_sel_flag))
         alpha_angle_obs = alpha_angle_obs.select(i_sel_flag)
-        spot_pred_x_mm = spot_pred_x_mm.select(i_sel_flag)
-        spot_pred_y_mm = spot_pred_y_mm.select(i_sel_flag)
+        s1_obs = s1_obs.select(i_sel_flag)
 
     #filter resolution
     i_sel_res = observations.resolution_filter_selection(d_max=iparams.merge.d_max, d_min=iparams.merge.d_min)
     observations = observations.select(i_sel_res)
     alpha_angle_obs = alpha_angle_obs.select(i_sel_res)
-    spot_pred_x_mm = spot_pred_x_mm.select(i_sel_res)
-    spot_pred_y_mm = spot_pred_y_mm.select(i_sel_res)
+    s1_obs = s1_obs.select(i_sel_res)
 
     #Filter weak
     i_sel = (observations.data()/observations.sigmas()) > iparams.merge.sigma_min
     observations = observations.select(i_sel)
     alpha_angle_obs = alpha_angle_obs.select(i_sel)
-    spot_pred_x_mm = spot_pred_x_mm.select(i_sel)
-    spot_pred_y_mm = spot_pred_y_mm.select(i_sel)
+    s1_obs = s1_obs.select(i_sel)
 
     #filter icering (if on)
     if iparams.icering.flag_on:
@@ -197,27 +170,24 @@ class postref_handler(object):
       I_set = flex.double()
       sigI_set = flex.double()
       alpha_angle_obs_set = flex.double()
-      spot_pred_x_mm_set = flex.double()
-      spot_pred_y_mm_set = flex.double()
-      for miller_index, d, I, sigI, alpha, spot_x, spot_y in zip(observations.indices(), observations.d_spacings().data(),
+      s1_obs_set = flex.vec3_double()
+      for miller_index, d, I, sigI, alpha, ray in zip(observations.indices(), observations.d_spacings().data(),
                                         observations.data(), observations.sigmas(), alpha_angle_obs,
-                                        spot_pred_x_mm, spot_pred_y_mm):
+                                        s1_obs):
         if d > iparams.icering.d_upper or d < iparams.icering.d_lower:
           miller_indices.append(miller_index)
           I_set.append(I)
           sigI_set.append(sigI)
           alpha_angle_obs_set.append(alpha)
-          spot_pred_x_mm_set.append(spot_x)
-          spot_pred_y_mm_set.append(spot_y)
+          s1_obs_set.append(ray)
       observations = observations.customized_copy(indices=miller_indices,
           data=I_set, sigmas=sigI_set)
       alpha_angle_obs = alpha_angle_obs_set[:]
-      spot_pred_x_mm = spot_pred_x_mm_set[:]
-      spot_pred_y_mm = spot_pred_y_mm_set[:]
+      s1_obs = s1_obs_set[:]
     #replacing sigI (if set)
     if iparams.flag_replace_sigI:
       observations = observations.customized_copy(sigmas=flex.sqrt(observations.data()))
-    inputs = observations, alpha_angle_obs, spot_pred_x_mm, spot_pred_y_mm, detector_distance_mm, wavelength, crystal_init_orientation
+    inputs = observations, alpha_angle_obs, s1_obs, detector_distance_mm, wavelength, crystal_init_orientation
     return inputs, 'OK'
 
   def get_observations_non_polar(self, observations_original, pickle_filename, iparams):
@@ -243,7 +213,7 @@ class postref_handler(object):
       return None, txt_exception
     inputs, txt_organize_input = self.organize_input(observations_pickle, iparams, avg_mode, pickle_filename=pickle_filename)
     if inputs is not None:
-      observations_original, alpha_angle, spot_pred_x_mm, spot_pred_y_mm, detector_distance_mm, wavelength, crystal_init_orientation = inputs
+      observations_original, alpha_angle, s1_obs, detector_distance_mm, wavelength, crystal_init_orientation = inputs
     else:
       txt_exception += txt_organize_input + '\n'
       return None, txt_exception
@@ -258,15 +228,14 @@ class postref_handler(object):
     observations_original_sel = observations_original.select(pair_1)
     observations_non_polar_sel = observations_non_polar.select(pair_1)
     alpha_angle_set = alpha_angle.select(pair_1)
-    spot_pred_x_mm_set = spot_pred_x_mm.select(pair_1)
-    spot_pred_y_mm_set = spot_pred_y_mm.select(pair_1)
+    s1_obs_set = s1_obs.select(pair_1)
     #4. Do least-squares refinement
     lsqrh = leastsqr_handler()
     try:
       refined_params, stats, n_refl_postrefined = lsqrh.optimize(references_sel.data(),
                                                                    observations_original_sel, wavelength,
                                                                    crystal_init_orientation, alpha_angle_set,
-                                                                   spot_pred_x_mm_set, spot_pred_y_mm_set,
+                                                                   s1_obs_set,
                                                                    iparams,
                                                                    pres_in,
                                                                    observations_non_polar_sel,
@@ -278,7 +247,7 @@ class postref_handler(object):
     G_fin, B_fin, rotx_fin, roty_fin, ry_fin, rz_fin, r0_fin, re_fin, voigt_nu_fin, \
         a_fin, b_fin, c_fin, alpha_fin, beta_fin, gamma_fin = refined_params
     inputs, txt_organize_input = self.organize_input(observations_pickle, iparams, avg_mode, pickle_filename=pickle_filename)
-    observations_original, alpha_angle, spot_pred_x_mm, spot_pred_y_mm, detector_distance_mm, wavelength, crystal_init_orientation = inputs
+    observations_original, alpha_angle, s1_obs, detector_distance_mm, wavelength, crystal_init_orientation = inputs
     observations_non_polar, index_basis_name = self.get_observations_non_polar(observations_original, pickle_filename, iparams)
     from cctbx.uctbx import unit_cell
     uc_fin = unit_cell((a_fin, b_fin, c_fin, alpha_fin, beta_fin, gamma_fin))
@@ -291,10 +260,10 @@ class postref_handler(object):
                                                            ry_fin, rz_fin, r0_fin, re_fin, voigt_nu_fin,
                                                            two_theta, alpha_angle, wavelength,
                                                            crystal_init_orientation,
-                                                           spot_pred_x_mm, spot_pred_y_mm,
+                                                           None, None,
                                                            detector_distance_mm,
                                                            iparams.partiality_model,
-                                                           iparams.flag_beam_divergence)
+                                                           iparams.flag_beam_divergence, s1_obs=s1_obs)
     #calculate the new crystal orientation
     O = sqr(uc_fin.orthogonalization_matrix()).transpose()
     R = sqr(crystal_init_orientation.crystal_rotation_matrix()).transpose()
@@ -345,7 +314,7 @@ class postref_handler(object):
       return None, txt_exception
     inputs, txt_organize_input = self.organize_input(observations_pickle, iparams, avg_mode, pickle_filename=pickle_filename)
     if inputs is not None:
-      observations_original, alpha_angle_obs, spot_pred_x_mm, spot_pred_y_mm, detector_distance_mm, wavelength, crystal_init_orientation = inputs
+      observations_original, alpha_angle_obs, s1_obs, detector_distance_mm, wavelength, crystal_init_orientation = inputs
     else:
       txt_exception += txt_organize_input + '\n'
       return None, txt_exception
@@ -368,7 +337,7 @@ class postref_handler(object):
       return None, txt_exception
     inputs, txt_organize_input = self.organize_input(observations_pickle, iparams, avg_mode, pickle_filename=pickle_filename)
     if inputs is not None:
-      observations_original, alpha_angle, spot_pred_x_mm, spot_pred_y_mm, detector_distance_mm, wavelength, crystal_init_orientation = inputs
+      observations_original, alpha_angle, s1_obs, detector_distance_mm, wavelength, crystal_init_orientation = inputs
     else:
       txt_exception += txt_organize_input + '\n'
       return None, txt_exception
@@ -378,14 +347,12 @@ class postref_handler(object):
                                                                   d_max=iparams.scale.d_max)
     observations_original_sel = observations_original.select(i_sel_res)
     alpha_angle_sel = alpha_angle.select(i_sel_res)
-    spot_pred_x_mm_sel = spot_pred_x_mm.select(i_sel_res)
-    spot_pred_y_mm_sel = spot_pred_y_mm.select(i_sel_res)
+    s1_obs_sel = s1_obs.select(i_sel_res)
     #filter by sigma
     i_sel_sigmas = (observations_original_sel.data()/observations_original_sel.sigmas()) > iparams.scale.sigma_min
     observations_original_sel = observations_original_sel.select(i_sel_sigmas)
     alpha_angle_sel = alpha_angle_sel.select(i_sel_sigmas)
-    spot_pred_x_mm_sel = spot_pred_x_mm_sel.select(i_sel_sigmas)
-    spot_pred_y_mm_sel = spot_pred_y_mm_sel.select(i_sel_sigmas)
+    s1_obs_sel = s1_obs_sel.select(i_sel_sigmas)
     observations_non_polar_sel, index_basis_name = self.get_observations_non_polar(observations_original_sel, pickle_filename, iparams)
     observations_non_polar, index_basis_name = self.get_observations_non_polar(observations_original, pickle_filename, iparams)
     uc_params = observations_original.unit_cell().parameters()
@@ -417,9 +384,9 @@ class postref_handler(object):
                                                           rotx, roty, observations_original.indices(),
                                                           ry, rz, r0, re, voigt_nu,
                                                           two_theta, alpha_angle, wavelength,
-                                                          crystal_init_orientation, spot_pred_x_mm, spot_pred_y_mm,
+                                                          crystal_init_orientation, None, None,
                                                           detector_distance_mm, iparams.partiality_model,
-                                                          iparams.flag_beam_divergence)
+                                                          iparams.flag_beam_divergence, s1_obs=s1_obs)
     if iparams.flag_plot_expert:
       n_bins = 20
       binner = observations_original.setup_binner(n_bins=n_bins)

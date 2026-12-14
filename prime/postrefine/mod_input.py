@@ -75,7 +75,7 @@ postref
     .alias = Residual threshold
   residual_threshold_xy = 5
     .type = float
-    .help = Percent increase in residual (xy) allowed during microcycle.
+    .help = Percent increase in sum of squared ray residuals allowed during sequential microcycles. Ray residuals are in inverse Angstrom and the sum is in inverse Angstrom squared. Inactive for allparams refinement.
     .alias = Residual XY threshold
   scale
     .help = Scale factors
@@ -391,7 +391,7 @@ voigt_nu = 0.5
   .expert_level = 2
 polarization_horizontal_fraction = 1.0
   .type = float
-  .help = Polarization fraction in horizontal direction. See prime/docs/polarization_geometry.md.
+  .help = Fraction along lab horizontal, projected perpendicular to the beam. Legacy azimuth uses s1 for both input types and the Bragg angle still uses the unit cell. See prime/docs/polarization_geometry.md.
   .expert_level = 2
 scireview {
   polarization {
@@ -547,6 +547,23 @@ def process_input(argv=None, flag_mkdir=True):
   if not params.n_residues:
     raise InvalidNumberOfResidues("Error: Number of residues is required. Please specify number of residues of your structure in asymmetric unit (n_residues = xxx).")
 
+  # Check geometry before workers or output-directory creation, even with LP off.
+  import io
+  from prime.postrefine.geometry import read_geometry
+  geometry_log = io.StringIO()
+  if flag_mkdir:
+    for filename in read_pickles(params.data):
+      frame = read_frame(filename, params)
+      if frame is None:
+        continue
+      geometry = read_geometry(frame, params.pixel_size_mm, input_name=filename)
+      if params.pixel_size_mm is None:
+        params.pixel_size_mm = geometry.pixel_size_mm[0]
+      print('Geometry %s: radial RMS %.6f mm; centre offset %.6f mm; '
+            '|beam_fast-beam_slow| %.6f mm.' %
+            (filename, geometry.affine_rms_mm, geometry.intercept_error_mm,
+             abs(geometry.beam_fast_mm-geometry.beam_slow_mm)), file=geometry_log)
+
   #check pixel_size
   if not params.pixel_size_mm:
     #look in the new integration pickle format (2016-08-05)
@@ -564,7 +581,6 @@ def process_input(argv=None, flag_mkdir=True):
       print("Warning: sigma below 5 will result in discarding too many reflections")
 
   # Validate polarization before any indexing or refinement applies it.
-  import io
   from prime.postrefine.polarization import dataset_provenance
   polarization_log = io.StringIO()
   if flag_mkdir:
@@ -611,7 +627,7 @@ def process_input(argv=None, flag_mkdir=True):
   for one_output in output:
     txt_out += one_output + '\n'
 
-  txt_out += polarization_log.getvalue()
+  txt_out += geometry_log.getvalue() + polarization_log.getvalue()
   return params, txt_out
 
 def read_pickles(data):
