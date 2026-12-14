@@ -40,6 +40,7 @@ def _evaluate(data, params):
 def _check(reference, candidate, tag):
   import numpy as np
 
+  # row_id/hkl check fixture consistency; keep is computed by the candidate.
   for field in ('row_id', 'hkl', 'keep'):
     np.testing.assert_array_equal(reference[field], candidate[field],
                                   err_msg=tag+' '+field)
