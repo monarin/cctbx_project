@@ -1,0 +1,118 @@
+name: PRIME
+on:
+  pull_request:
+    branches: [codex/prime-development]
+  push:
+    branches: [codex/prime-development]
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prime-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+  CCTBX_SKIP_CHEMDATA_CACHE_REBUILD: '1'
+
+jobs:
+  source:
+    name: PRIME source checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: modules/cctbx_project
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Configure source-check tools
+        run: |
+          python -m pip install six future scons setuptools
+          mkdir source-build
+          cd source-build
+          python ../modules/cctbx_project/libtbx/configure.py libtbx
+      - name: Check syntax and clutter
+        run: |
+          ./source-build/bin/libtbx.py_compile_all modules/cctbx_project/prime
+          ./source-build/bin/libtbx.find_clutter --verbose modules/cctbx_project/prime
+
+  build:
+    name: PRIME build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: modules/cctbx_project
+      - uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+          channels: conda-forge
+          conda-remove-defaults: 'true'
+      - name: Cache conda downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/conda_pkgs_dir
+          key: prime-conda-${{ runner.os }}-${{ hashFiles('modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt') }}
+      - name: Create pinned build environment
+        shell: bash -el {0}
+        run: |
+          set -euo pipefail
+          mkdir -p logs
+          conda create -y --prefix "$GITHUB_WORKSPACE/conda_base" \
+            --file modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt \
+            2>&1 | tee logs/environment.log
+      - name: Fetch dependency sources
+        run: |
+          python modules/cctbx_project/prime/ci/bootstrap.py sources \
+            2>&1 | tee logs/sources.log
+          for source in modules/*; do
+            if [ -d "$source/.git" ]; then
+              printf '%s ' "$source"
+              git -C "$source" rev-parse HEAD
+            fi
+          done > logs/source-revisions.txt
+      - name: Identify build cache
+        id: cache-key
+        run: |
+          grep -v '^modules/cctbx_project ' logs/source-revisions.txt > logs/dependencies.txt
+          echo "dependencies=$(sha256sum logs/dependencies.txt | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Restore build cache
+        uses: actions/cache@v5
+        with:
+          path: build
+          key: prime-build-v1-${{ steps.cache-key.outputs.image }}-${{ hashFiles('modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt', 'modules/cctbx_project/prime/ci/bootstrap.py', 'modules/cctbx_project/**/SConscript', 'modules/cctbx_project/**/libtbx_config') }}-${{ steps.cache-key.outputs.dependencies }}-${{ github.sha }}
+          restore-keys: |
+            prime-build-v1-${{ steps.cache-key.outputs.image }}-${{ hashFiles('modules/cctbx_project/libtbx/auto_build/conda_envs/cctbx_py311_linux-64.txt', 'modules/cctbx_project/prime/ci/bootstrap.py', 'modules/cctbx_project/**/SConscript', 'modules/cctbx_project/**/libtbx_config') }}-${{ steps.cache-key.outputs.dependencies }}-
+      - name: Build PRIME and dependencies
+        run: |
+          python modules/cctbx_project/prime/ci/bootstrap.py build \
+            2>&1 | tee logs/build.log
+      - name: Run PRIME tests
+        run: |
+          mkdir test-results
+          cd test-results
+          "$GITHUB_WORKSPACE/build/bin/libtbx.run_tests_parallel" \
+            module=prime nproc=4 run_in_unique_dirs=True max_retries=0 \
+            2>&1 | tee ../logs/tests.log
+      - name: Upload build and test evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prime-ci-evidence
+          path: |
+            logs
+            test-results
+            build/config_modules.sh
+          retention-days: 14

@@ -3,6 +3,7 @@ from libtbx import test_utils
 import libtbx.load_env
 
 tst_list = [
+  "$D/regression/tst_build.py",
   "$D/regression/tst_partiality_frozen.py",
   "$D/regression/tst_polarization.py",
 ]
