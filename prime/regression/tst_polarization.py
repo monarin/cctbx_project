@@ -13,7 +13,7 @@ def exercise():
   from prime.postrefine.polarization import factors, resolve
 
   params = master_phil.extract()
-  assert params.scireview.polarization.model == 'legacy'
+  assert params.scireview.polarization.model == 'vector'
   assert params.polarization_horizontal_fraction == 1.0
   settings = params.scireview.polarization
   settings.model = 'vector'
@@ -46,7 +46,12 @@ def exercise():
       raise AssertionError('Expected error: ' + text)
 
   settings.fraction = None
-  rejects(frame, 'explicit scireview.polarization.fraction')
+  log = io.StringIO()
+  metadata = resolve(frame, params, log=log)
+  assert metadata['fraction'] == 0.999
+  assert metadata['fraction_source'] == 'default'
+  assert list(factors(metadata)) == list(values)
+  assert 'fraction=0.999 (default)' in log.getvalue()
   settings.fraction = 0.999
   rejects({}, 'beam_s0, s1_vec, beam_polarization_normal')
   settings.normal = (0, 1, 0)
@@ -80,7 +85,7 @@ def exercise():
 
 
 def exercise_input_paths():
-  """Check I/sigma correction, legacy defaults and dataset provenance."""
+  """Check default vector I/sigma, legacy opt-in and dataset provenance."""
   import os
   import tempfile
   from cctbx import crystal, miller
@@ -115,6 +120,17 @@ def exercise_input_paths():
   params.target_unit_cell = symmetry.unit_cell()
   params.pixel_size_mm = 0.1
   handler = postref_handler()
+  default_result, _ = handler.organize_input(frame, params, 'average')
+  assert approx_equal(default_result[0].data(),
+                      (100/0.99975, 200/0.75025, 100/0.99975))
+  assert approx_equal(default_result[0].sigmas(),
+                      (10/0.99975, 20/0.75025, 10/0.99975))
+  params.polarization_horizontal_fraction = 0.
+  changed_hf, _ = handler.organize_input(frame, params, 'average')
+  assert list(changed_hf[0].data()) == list(default_result[0].data())
+  assert list(changed_hf[0].sigmas()) == list(default_result[0].sigmas())
+  params.polarization_horizontal_fraction = 1.
+  params.scireview.polarization.model = 'legacy'
   original, _ = handler.organize_input(frame, params, 'average')
   missing = dict(frame)
   for key in ('beam_s0', 's1_vec', 'beam_polarization_normal'):
@@ -165,17 +181,21 @@ def exercise_input_paths():
         run_path = os.path.join(command_directory, 'run-%d' % index)
         parsed, command_log = process_input([
           'data="%s"' % data_path, 'run_no="%s"' % run_path,
-          'n_residues=1', 'pixel_size_mm=0.1',
-          'scireview.polarization.model=vector'])
+          'n_residues=1', 'pixel_size_mm=0.1'])
+        assert parsed.scireview.polarization.model == 'vector'
         assert read_pickles(parsed.data) == [filename]
         assert 'fraction=1.0 (.expt)' in command_log
-    params.scireview.polarization.fraction = None
+    params = master_phil.extract()
+    params.target_space_group = symmetry.space_group_info()
+    params.target_unit_cell = symmetry.unit_cell()
+    params.pixel_size_mm = 0.1
     dials_result, _ = handler.organize_input(table, params, 'average', filename)
     assert approx_equal(dials_result[0].data(), corrected[0].data())
     assert approx_equal(dials_result[0].sigmas(), corrected[0].sigmas())
     log = io.StringIO()
     dataset_provenance(read_pickles([directory]), params, log)
     assert 'fraction=1.0 (.expt)' in log.getvalue()
+    assert 'contradicts' not in log.getvalue()
     params.scireview.polarization.model = 'legacy'
     legacy, _ = handler.organize_input(table, params, 'average', filename)
     assert approx_equal(legacy[0].data(), original[0].data())
@@ -183,14 +203,20 @@ def exercise_input_paths():
     dataset_provenance([filename, filename], params, log)
     assert log.getvalue().count('legacy polarization uses lab-frame ray azimuth') == 1
     params.scireview.polarization.model = 'vector'
-    params.scireview.polarization.normal = (0, 1, 0)
-    params.scireview.polarization.fraction = 0.999
     filename = os.path.join(directory, 'synthetic-frame.pickle')
     easy_pickle.dump(filename, frame)
     log = io.StringIO()
     dataset_provenance([filename, filename], params, log)
     assert log.getvalue().count('Polarization vector:') == 1
+    assert 'fraction=0.999 (default)' in log.getvalue()
+    assert '(pickle)' in log.getvalue()
+    params.scireview.polarization.normal = (0, 1, 0)
+    params.scireview.polarization.fraction = 0.999
+    log = io.StringIO()
+    dataset_provenance([filename, filename], params, log)
+    assert log.getvalue().count('Polarization vector:') == 1
     assert 'PHIL override' in log.getvalue()
+    assert 'fraction=0.999 (PHIL)' in log.getvalue()
     assert '2021-01-01 to 2021-01-01' in log.getvalue()
     assert 'Warning: dxtbx default normal' in log.getvalue()
 
@@ -260,6 +286,7 @@ def exercise_legacy_warning():
   beam.set_polarization_normal((1, 0, 0))
   beam.set_polarization_fraction(0.999)
   params = master_phil.extract()
+  params.scireview.polarization.model = 'legacy'
   log = io.StringIO()
   assert resolve({}, params, beam=beam, log=log) is None
   assert 'Warning:' in log.getvalue() and 'contradicts' in log.getvalue()

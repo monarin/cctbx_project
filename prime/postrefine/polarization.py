@@ -1,4 +1,4 @@
-"""Polarization metadata and the opt-in DIALS stills correction for PRIME."""
+"""Polarization metadata and the default DIALS stills correction for PRIME."""
 import math
 import os
 
@@ -137,10 +137,11 @@ def resolve(frame, params, beam=None, log=None):
   fraction_source = 'PHIL'
   if fraction is None:
     if beam is None:
-      raise Sorry('Legacy pickles store no polarization fraction; give an '
-                  'explicit scireview.polarization.fraction.')
-    fraction = beam.get_polarization_fraction()
-    fraction_source = '.expt'
+      fraction = 0.999
+      fraction_source = 'default'
+    else:
+      fraction = beam.get_polarization_fraction()
+      fraction_source = '.expt'
   if not math.isfinite(fraction) or not 0 <= fraction <= 1:
     raise Sorry('scireview.polarization.fraction must be between 0 and 1.')
   direction = _unit_vector(s0, 'beam_s0')

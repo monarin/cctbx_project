@@ -212,8 +212,10 @@ DIALS writes the same thing in another form (`dials/algorithms/integration/corre
 
 The two are identical because (e·ŝ1)² + (n·ŝ1)² + (ŝ0·ŝ1)² = 1.
 
-**PRIME's legacy form** (`prime/postrefine/postrefine.py`) uses one number,
-`polarization_horizontal_fraction` (hf), for both pickle and DIALS inputs:
+**PRIME's deprecated explicit legacy form** (`prime/postrefine/postrefine.py`) uses one number,
+`polarization_horizontal_fraction` (hf), for both pickle and DIALS inputs when
+`scireview.polarization.model=legacy` is explicitly selected. Prefer the default
+vector mode, which uses the beam metadata:
 
 ```
   phi = atan2(s1_vertical, s1_horizontal)
@@ -258,7 +260,7 @@ Assume the wrong plane and this spot is divided by 0.611 instead of 0.938, which
 | dxtbx `polarization_fraction` p | 0.999 | 0.999 |
 | field direction e = ŝ0 × n | (±1, 0, 0) | (0, ±1, 0) |
 | spots dimmed most | left and right of the beam | above and below the beam |
-| PRIME `polarization_horizontal_fraction`, legacy model, lab horizontal | 1.0 (the default) | **0** (the default is wrong) |
+| PRIME `polarization_horizontal_fraction`, legacy model, lab horizontal | 1.0 (legacy parameter default) | **0** (legacy parameter default is wrong) |
 | s0, s1, 2θ, φ | unchanged | unchanged |
 
 In this comparison the assumed field direction turns by 90°. The detector geometry is held fixed; this does not assert that real beamline geometry was unchanged between eras.
@@ -283,51 +285,58 @@ DIALS p=0.999 beam model held fixed:
 | r47_2148 | 0.002424100 | 0.000772215 | 0.000416567 | 0.000146483 |
 | r47_0001 | 0.002424035 | 0.000810670 | 0.000416658 | 0.000151628 |
 
-For hf=1 (the unchanged default), new max/mean differences are
+For hf=1 (the retained legacy parameter default), new max/mean differences are
 0.416151/0.146337 on r47_2148 and 0.416241/0.151477 on r47_0001.
-That default remains inappropriate for the recorded vertical polarization.
+That legacy setting remains inappropriate for the recorded vertical polarization;
+the default vector model instead uses the recorded beam metadata.
 Vector factors remain bit-identical before/after on both frames and the five
 frozen regression frames. No pass threshold is assigned to legacy differences.
 
 ## 8. Pitfalls checklist
 
 1. **Correcting twice.** If DIALS lp was applied upstream, keep PRIME's `flag_LP_correction=False`. The frozen run-47 protocol does exactly this.
-2. **PRIME's legacy default assumes lab-horizontal polarization.** It is inconsistent with run-47's vertical beam model; set hf=0 for the corresponding legacy approximation.
-3. **Legacy correction now applies to DIALS input too when LP is on.** It previously skipped that path. The unchanged hf=1 default is wrong for the recorded post-2020 LCLS vertical polarization. Preflight warns when stored beam metadata contradicts the configured legacy horizontal fraction; it does not silently change that fraction. Vector mode uses the DIALS beam model.
+2. **The default vector model uses stored beam metadata.** The deprecated `polarization_horizontal_fraction` applies to intensity correction only in explicit `model=legacy`. Its retained default hf=1 assumes lab-horizontal polarization; run-47's vertical beam requires hf=0 for the legacy approximation. Prefer vector mode.
+3. **Explicit legacy correction also applies to DIALS input when LP is on.** Preflight warns when stored beam metadata contradicts the configured legacy horizontal fraction; it does not change that fraction. This warning is limited to explicit legacy mode. The optional `check_consistency` guard still compares hf with the stored plane in either model.
 4. **Non-XTC readers and soft X-ray runs can carry the wrong stored direction** (§6).
 5. **Ray azimuth removes detector-axis dependence**, but legacy 2θ still comes from the unit cell. Vector mode uses the stored predicted ray throughout.
 6. **Old pickles without vectors are rejected in every mode**, including LP off. Reprocess with current DIALS or wait for a separate converter tool; there is no pixel fallback.
 
-## 9. Opt-in vector correction and compatibility
+## 9. Default vector correction and compatibility
 
-The default remains `scireview.polarization.model=legacy`, and
-`polarization_horizontal_fraction=1.0` is unchanged. For raw legacy pickles:
+The default is now `scireview.polarization.model=vector`. This reverses PR #4's
+opt-in decision after validation of the geometry and exact vector-factor parity.
+With `flag_LP_correction=True` (the library default), merged intensities can
+change from the former legacy default. The frozen run-47 protocol has LP off
+and retains its output-identity requirement. This is a default-policy change,
+not a change to the vector polarization formula.
 
-```
-flag_LP_correction = True
-scireview.polarization.model = vector
-scireview.polarization.fraction = 0.999
-```
+With `.fraction=None`, DIALS input reads the fraction from its `.expt` beam.
+Supported converter pickles store no fraction, so they use **0.999**, dxtbx's
+own default, and log its source as **default**. It is not a measured fraction.
+An explicit `scireview.polarization.fraction` overrides either source and is
+logged as PHIL. `.normal=None` uses the stored normal; setting three components
+overrides it and logs the override. No default normal is substituted for
+missing metadata. For explicit legacy correction, set `model=legacy` and an
+appropriate `polarization_horizontal_fraction`; hf is retained for existing
+PHIL files and standalone tools but deprecated for intensity correction.
 
-The fraction above reproduces the checked beam model; it is not a measured
-fraction. With DIALS input, leave `.fraction=None` to read it from the `.expt`
-beam. `.normal=None` uses the stored normal; setting three components overrides
-it and logs the override. The `.expt` stem must match the `.refl` stem, or the
-legacy `<prefix>_refined_experiments.json` convention can be used. PRIME expects
-one experiment per frame input. Use a reflection directory, a `*.refl` glob,
-a text list of frame paths, or an individual `.refl` file as `data`. Matching
-`.expt` and legacy experiments-JSON companions are excluded from the frame list.
+The `.expt` stem must match the `.refl` stem, or the legacy
+`<prefix>_refined_experiments.json` convention can be used. PRIME expects one
+experiment per frame input. Use a reflection directory, a `*.refl` glob, a text
+list of frame paths, or an individual `.refl` file as `data`. Matching `.expt`
+and legacy experiments-JSON companions are excluded from the frame list.
 
 The implementation calls DIALS `lp_correction(s0, normal, fraction, s1)` through
 its four-argument stills binding and takes its reciprocal. It neither applies
 QE nor adds a rotation Lorentz factor. See `prime/postrefine/polarization.py`,
-`resolve` and `factors`, and `prime/postrefine/mod_input.py:392–410` for PHIL.
+`resolve` and `factors`, and `prime/postrefine/mod_input.py` for PHIL.
 
-Missing normal metadata can be supplied using `.normal` and `.fraction`.
+Missing normal metadata must be supplied using `.normal` for vector correction.
 Missing `beam_s0` or `s1_vec` requires restoring the actual ray vectors; normal
 and fraction alone cannot replace them. Legacy mode and LP off also require
 both vectors; neither supplies a fallback. The optional
-`.check_consistency=True` stops when the stored plane contradicts the horizontal
+`.check_consistency=True` retains its semantics in both models: it stops when
+the stored plane contradicts the horizontal
 fraction; missing stored normals are logged as "cannot verify". The guard uses
 the explicit PHIL fraction when supplied, otherwise the .expt fraction. Fractions
 below 0.5 reverse the dominant plane; 0.5 is unpolarized and has no dominant

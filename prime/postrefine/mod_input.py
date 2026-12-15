@@ -391,7 +391,7 @@ voigt_nu = 0.5
   .expert_level = 2
 polarization_horizontal_fraction = 1.0
   .type = float
-  .help = Fraction along lab horizontal, projected perpendicular to the beam. Legacy azimuth uses s1 for both input types and the Bragg angle still uses the unit cell. See prime/docs/polarization_geometry.md.
+  .help = Deprecated legacy correction parameter. Use scireview.polarization.model=vector (default) for beam metadata. Fraction along lab horizontal, projected perpendicular to the beam. Also used by the optional check_consistency guard. See prime/docs/polarization_geometry.md.
   .expert_level = 2
 scireview {
   geometry {
@@ -409,12 +409,12 @@ scireview {
       .help = Maximum DIALS radial prediction error in pixels against exact intersections with the assigned detector panels.
   }
   polarization {
-    model = *legacy vector
+    model = legacy *vector
       .type = choice
       .help = Polarization correction model. See prime/docs/polarization_geometry.md.
     fraction = None
       .type = float
-      .help = DIALS polarization fraction (0.5 unpolarized), required for legacy pickles. See prime/docs/polarization_geometry.md.
+      .help = DIALS polarization fraction (0.5 unpolarized). None uses the .expt beam fraction or 0.999 for pickles without a stored fraction (logged as default). See prime/docs/polarization_geometry.md.
     normal = None
       .type = floats(size=3)
       .help = Override the polarization plane normal in the lab frame. See prime/docs/polarization_geometry.md.
