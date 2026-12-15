@@ -59,8 +59,11 @@ class partiality_handler(object):
   def calc_partiality_anisotropy_set(self, my_uc, rotx, roty, miller_indices,
       ry, rz, r0, re, nu,
       bragg_angle_set, alpha_angle_set, wavelength, crystal_init_orientation,
-      spot_pred_x_mm_set, spot_pred_y_mm_set, detector_distance_mm,
-      partiality_model, flag_beam_divergence):
+      pred_slow_mm_set, pred_fast_mm_set, detector_distance_mm,
+      partiality_model, flag_beam_divergence, s1_obs=None):
+    # Positional offsets remain for frozen regression/standalone callers only.
+    # Post-refinement requires stored predicted rays at its input boundary and passes
+    # s1_obs explicitly. There is no coordinate-sum inference or input fallback.
     #use III.4 in Winkler et al 1979 (A35; P901) for set of miller indices
     O = sqr(my_uc.orthogonalization_matrix()).transpose()
     R = sqr(crystal_init_orientation.crystal_rotation_matrix()).transpose()
@@ -85,13 +88,12 @@ class partiality_handler(object):
     elif partiality_model == "Lognormal":
       partiality_set = self.lognpdf(rh_set, rs_set, nu)
     #calculate delta_xy
-    if sum(spot_pred_y_mm_set) == 0:
-      #hack for dials integration - spot_pred_x_mm_set is s1 * to be fixed *
-      delta_xy_set = (spot_pred_x_mm_set - sd_array).norms()
+    if s1_obs is not None:
+      delta_xy_set = (s1_obs - sd_array).norms()
     else:
       d_ratio = -detector_distance_mm/sd_array.parts()[2]
-      calc_xy_array = flex.vec3_double(sd_array.parts()[0]*d_ratio, \
+      calc_lab_array = flex.vec3_double(sd_array.parts()[0]*d_ratio, \
           sd_array.parts()[1]*d_ratio, flex.double([0]*len(d_ratio)))
-      pred_xy_array = flex.vec3_double(spot_pred_x_mm_set, spot_pred_y_mm_set, flex.double([0]*len(d_ratio)))
-      delta_xy_set = (pred_xy_array - calc_xy_array).norms()
+      legacy_position_array = flex.vec3_double(pred_slow_mm_set, pred_fast_mm_set, flex.double([0]*len(d_ratio)))
+      delta_xy_set = (legacy_position_array - calc_lab_array).norms()
     return partiality_set, delta_xy_set, rs_set, rh_set

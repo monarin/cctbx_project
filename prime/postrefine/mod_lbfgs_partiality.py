@@ -54,14 +54,13 @@ class lbfgs_partiality_handler(object):
     wavelength = args[2]
     alpha_angle_set = args[3]
     crystal_init_orientation = args[4]
-    spot_pred_x_mm_set = args[5]
-    spot_pred_y_mm_set = args[6]
-    detector_distance_mm = args[7]
-    refine_mode = args[8]
-    const_params = args[9]
-    b0 = args[10]
-    miller_array_iso = args[11]
-    iparams = args[12]
+    s1_obs = args[5]
+    detector_distance_mm = args[6]
+    refine_mode = args[7]
+    const_params = args[8]
+    b0 = args[9]
+    miller_array_iso = args[10]
+    iparams = args[11]
     partiality_model = iparams.partiality_model
     flag_volume_correction = iparams.flag_volume_correction
     flag_beam_divergence = iparams.flag_beam_divergence
@@ -96,8 +95,7 @@ class lbfgs_partiality_handler(object):
     ph = partiality_handler()
     p_calc_flex, delta_xy_flex, rs_set, dummy = ph.calc_partiality_anisotropy_set(\
       uc, rotx, roty, miller_indices_original, ry, rz, r0, re, nu, two_theta_flex,
-      alpha_angle_set, wavelength, crystal_init_orientation, spot_pred_x_mm_set,
-      spot_pred_y_mm_set, detector_distance_mm, partiality_model, flag_beam_divergence)
+      alpha_angle_set, wavelength, crystal_init_orientation, None, None, detector_distance_mm, partiality_model, flag_beam_divergence, s1_obs=s1_obs)
     if miller_array_o.d_min() < b_refine_d_min:
       I_o_full = ph.calc_full_refl(I_o, sin_theta_over_lambda_sq, G, B, p_calc_flex, rs_set, flag_volume_correction)
     else:

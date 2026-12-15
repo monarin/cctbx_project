@@ -75,7 +75,7 @@ postref
     .alias = Residual threshold
   residual_threshold_xy = 5
     .type = float
-    .help = Percent increase in residual (xy) allowed during microcycle.
+    .help = Percent increase in sum of squared ray residuals allowed during sequential microcycles. Ray residuals are in inverse Angstrom and the sum is in inverse Angstrom squared. Inactive for allparams refinement.
     .alias = Residual XY threshold
   scale
     .help = Scale factors
@@ -391,16 +391,30 @@ voigt_nu = 0.5
   .expert_level = 2
 polarization_horizontal_fraction = 1.0
   .type = float
-  .help = Polarization fraction in horizontal direction. See prime/docs/polarization_geometry.md.
+  .help = Deprecated legacy correction parameter. Use scireview.polarization.model=vector (default) for beam metadata. Fraction along lab horizontal, projected perpendicular to the beam. Also used by the optional check_consistency guard. See prime/docs/polarization_geometry.md.
   .expert_level = 2
 scireview {
+  geometry {
+    max_affine_rms_mm = 0.4
+      .type = float(value_min=0)
+      .help = Legacy approximate affine radial RMS limit in mm. Tilt or mixed panel-local coordinates can exceed it despite valid rays.
+    max_intercept_error_mm = 0.4
+      .type = float(value_min=0)
+      .help = Legacy fitted-intercept distance limit in mm. Check slow/fast order and detector geometry before overriding.
+    legacy_on_failure = *stop warn
+      .type = choice
+      .help = Action for legacy affine/intercept diagnostics only. Required ray validation always stops on failure.
+    max_prediction_error_px = 0.1
+      .type = float(value_min=0)
+      .help = Maximum DIALS radial prediction error in pixels against exact intersections with the assigned detector panels.
+  }
   polarization {
-    model = *legacy vector
+    model = legacy *vector
       .type = choice
       .help = Polarization correction model. See prime/docs/polarization_geometry.md.
     fraction = None
       .type = float
-      .help = DIALS polarization fraction (0.5 unpolarized), required for legacy pickles. See prime/docs/polarization_geometry.md.
+      .help = DIALS polarization fraction (0.5 unpolarized). None uses the .expt beam fraction or 0.999 for pickles without a stored fraction (logged as default). See prime/docs/polarization_geometry.md.
     normal = None
       .type = floats(size=3)
       .help = Override the polarization plane normal in the lab frame. See prime/docs/polarization_geometry.md.
@@ -547,6 +561,29 @@ def process_input(argv=None, flag_mkdir=True):
   if not params.n_residues:
     raise InvalidNumberOfResidues("Error: Number of residues is required. Please specify number of residues of your structure in asymmetric unit (n_residues = xxx).")
 
+  # Check geometry before workers or output-directory creation, even with LP off.
+  import io
+  from prime.postrefine.geometry import read_geometry
+  geometry_log = io.StringIO()
+  if flag_mkdir:
+    for filename in read_pickles(params.data):
+      frame = read_frame(filename, params)
+      if frame is None:
+        continue
+      geometry = read_geometry(frame, params.pixel_size_mm, input_name=filename,
+                               settings=params.scireview.geometry, log=geometry_log)
+      if params.pixel_size_mm is None:
+        params.pixel_size_mm = geometry.pixel_size_mm[0]
+      if geometry.input_type == 'dials':
+        print('Geometry %s: exact panel prediction max %.6g pixels.' %
+              (filename, geometry.prediction_max_error_px), file=geometry_log)
+      else:
+        print('Geometry %s: radial RMS %s mm; centre offset %s mm; '
+              '|beam_fast-beam_slow| %.6f mm.' %
+              (filename, geometry.affine_rms_mm, geometry.intercept_error_mm,
+               abs(geometry.beam_fast_mm-geometry.beam_slow_mm)), file=geometry_log)
+
+
   #check pixel_size
   if not params.pixel_size_mm:
     #look in the new integration pickle format (2016-08-05)
@@ -564,7 +601,6 @@ def process_input(argv=None, flag_mkdir=True):
       print("Warning: sigma below 5 will result in discarding too many reflections")
 
   # Validate polarization before any indexing or refinement applies it.
-  import io
   from prime.postrefine.polarization import dataset_provenance
   polarization_log = io.StringIO()
   if flag_mkdir:
@@ -611,7 +647,7 @@ def process_input(argv=None, flag_mkdir=True):
   for one_output in output:
     txt_out += one_output + '\n'
 
-  txt_out += polarization_log.getvalue()
+  txt_out += geometry_log.getvalue() + polarization_log.getvalue()
   return params, txt_out
 
 def read_pickles(data):
