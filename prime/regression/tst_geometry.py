@@ -138,7 +138,12 @@ def exercise_input_selection():
     table.as_file(filename)
     handler = postref_handler()
     legacy, _ = handler.organize_input(frame, params, 'average')
-    dials, _ = handler.organize_input(table, params, 'average', filename)
+    from unittest.mock import patch
+    from prime.postrefine.polarization import experiments_for
+    with patch('prime.postrefine.polarization.experiments_for',
+               wraps=experiments_for) as reader:
+      dials, _ = handler.organize_input(table, params, 'average', filename)
+    assert reader.call_count == 1, reader.call_count
     residuals = []
     for prepared in (legacy, dials):
       obs, alpha, rays, distance, wavelength, orientation = prepared
@@ -157,8 +162,111 @@ def exercise_input_selection():
       assert abs(before-after) <= 1e-12*abs(before), (before, after)
 
 
+def exercise_review_diagnostics():
+  """Distinguish missing pixel size, approximate checks and exact panel rays."""
+  import io
+  import numpy as np
+  from dials.array_family import flex as dials_flex
+  from dxtbx.model import BeamFactory, DetectorFactory
+  from dxtbx.model.experiment_list import Experiment
+  from prime.postrefine.geometry import read_geometry
+  from prime.postrefine.mod_input import master_phil
+  from scitbx.matrix import col
+
+  frame = synthetic_frame()
+  missing = dict(frame)
+  del missing['pixel_size']
+  try:
+    read_geometry(missing)
+  except Sorry as error:
+    assert 'pixel_size_mm' in str(error), str(error)
+  else:
+    raise AssertionError('Missing pixel size was accepted')
+  params = master_phil.extract()
+  settings = params.scireview.geometry
+  assert settings.max_affine_rms_mm == settings.max_intercept_error_mm == 0.4
+  assert settings.legacy_on_failure == 'stop'
+  bad = dict(frame, xbeam=60., ybeam=50.)
+  settings.legacy_on_failure = 'warn'
+  log = io.StringIO()
+  warned = read_geometry(bad, settings=settings, log=log)
+  good = read_geometry(frame)
+  assert 'Warning:' in log.getvalue() and 'intercept mismatch' in log.getvalue()
+  assert list(warned.s1) == list(good.s1)
+  assert list(warned.alpha) == list(good.alpha)
+  for change in ({'beam_s0': None}, {'s1_vec': [flex.vec3_double([(0, 0, -1)])]},
+                 {'s1_vec': [flex.vec3_double(4, (0, 0, 1))]},
+                 {'s1_vec': [flex.vec3_double(4, (float('nan'), 0, -1))]}):
+    try:
+      read_geometry(dict(frame, **change), settings=settings)
+    except Sorry:
+      pass
+    else:
+      raise AssertionError('Warning policy bypassed invalid rays: '+str(change))
+  settings.legacy_on_failure = 'stop'
+  settings.max_intercept_error_mm = 20.
+  read_geometry(bad, settings=settings)
+  settings.max_affine_rms_mm = float('nan')
+  try:
+    read_geometry(frame, settings=settings)
+  except Sorry as error:
+    assert 'finite positive' in str(error), str(error)
+  else:
+    raise AssertionError('Invalid diagnostic threshold accepted')
+
+  import iotbx.phil
+  for name in ('max_affine_rms_mm', 'max_intercept_error_mm',
+               'max_prediction_error_px'):
+    for value in ('None', 'Auto'):
+      parsed = master_phil.fetch(source=iotbx.phil.parse(
+        'scireview.geometry.%s=%s' % (name, value))).extract()
+      try:
+        read_geometry(frame, settings=parsed.scireview.geometry)
+      except Sorry as error:
+        assert name in str(error) and 'finite positive' in str(error), str(error)
+      else:
+        raise AssertionError('Invalid PHIL limit accepted: '+name+'='+value)
+
+  detector = DetectorFactory.simple('PAD', 200., (50., 60.), '+x', '-y',
+    (0.1, 0.1), (2000, 2000), (0, 1000000))
+  panel = detector[0]
+  rot = col(panel.get_fast_axis()).axis_and_angle_as_r3_rotation_matrix(3., deg=True)
+  panel.set_frame(tuple(rot*col(panel.get_fast_axis())),
+                  tuple(rot*col(panel.get_slow_axis())), panel.get_origin())
+  second = detector.add_panel()
+  second.set_frame(panel.get_fast_axis(), panel.get_slow_axis(), (-80., 60., -210.))
+  second.set_pixel_size((0.2, 0.15))
+  second.set_image_size((2000, 2000))
+  experiment = Experiment(beam=BeamFactory.simple(1.), detector=detector)
+  table = dials_flex.reflection_table()
+  table['miller_index'] = frame['observations'][0].indices()
+  table['s1'] = frame['s1_vec'][0]
+  table['panel'] = flex.size_t([0, 1, 0, 1])
+  table['xyzcal.px'] = flex.vec3_double([
+    (*detector[panel_id].get_ray_intersection_px(ray), 0.)
+    for ray, panel_id in zip(table['s1'], table['panel'])])
+  geometry = read_geometry(table, experiment=experiment)
+  assert geometry.prediction_max_error_px < 1e-10
+  assert np.array_equal(np.asarray(geometry.alpha), np.asarray(good.alpha))
+  table['xyzcal.px'][0] = tuple(np.asarray(table['xyzcal.px'][0]) + (1., 0., 0.))
+  try:
+    read_geometry(table, experiment=experiment)
+  except Sorry as error:
+    assert 'panel prediction mismatch' in str(error), str(error)
+  else:
+    raise AssertionError('Wrong exact panel prediction accepted')
+  table['panel'][0] = 2
+  try:
+    read_geometry(table, experiment=experiment)
+  except Sorry as error:
+    assert 'panel IDs' in str(error), str(error)
+  else:
+    raise AssertionError('Invalid panel ID accepted')
+
+
 if __name__ == '__main__':
   exercise()
   exercise_vector_residual()
   exercise_input_selection()
+  exercise_review_diagnostics()
   print('OK')

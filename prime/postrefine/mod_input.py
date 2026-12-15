@@ -394,6 +394,20 @@ polarization_horizontal_fraction = 1.0
   .help = Fraction along lab horizontal, projected perpendicular to the beam. Legacy azimuth uses s1 for both input types and the Bragg angle still uses the unit cell. See prime/docs/polarization_geometry.md.
   .expert_level = 2
 scireview {
+  geometry {
+    max_affine_rms_mm = 0.4
+      .type = float(value_min=0)
+      .help = Legacy approximate affine radial RMS limit in mm. Tilt or mixed panel-local coordinates can exceed it despite valid rays.
+    max_intercept_error_mm = 0.4
+      .type = float(value_min=0)
+      .help = Legacy fitted-intercept distance limit in mm. Check slow/fast order and detector geometry before overriding.
+    legacy_on_failure = *stop warn
+      .type = choice
+      .help = Action for legacy affine/intercept diagnostics only. Required ray validation always stops on failure.
+    max_prediction_error_px = 0.1
+      .type = float(value_min=0)
+      .help = Maximum DIALS radial prediction error in pixels against exact intersections with the assigned detector panels.
+  }
   polarization {
     model = *legacy vector
       .type = choice
@@ -556,13 +570,19 @@ def process_input(argv=None, flag_mkdir=True):
       frame = read_frame(filename, params)
       if frame is None:
         continue
-      geometry = read_geometry(frame, params.pixel_size_mm, input_name=filename)
+      geometry = read_geometry(frame, params.pixel_size_mm, input_name=filename,
+                               settings=params.scireview.geometry, log=geometry_log)
       if params.pixel_size_mm is None:
         params.pixel_size_mm = geometry.pixel_size_mm[0]
-      print('Geometry %s: radial RMS %.6f mm; centre offset %.6f mm; '
-            '|beam_fast-beam_slow| %.6f mm.' %
-            (filename, geometry.affine_rms_mm, geometry.intercept_error_mm,
-             abs(geometry.beam_fast_mm-geometry.beam_slow_mm)), file=geometry_log)
+      if geometry.input_type == 'dials':
+        print('Geometry %s: exact panel prediction max %.6g pixels.' %
+              (filename, geometry.prediction_max_error_px), file=geometry_log)
+      else:
+        print('Geometry %s: radial RMS %s mm; centre offset %s mm; '
+              '|beam_fast-beam_slow| %.6f mm.' %
+              (filename, geometry.affine_rms_mm, geometry.intercept_error_mm,
+               abs(geometry.beam_fast_mm-geometry.beam_slow_mm)), file=geometry_log)
+
 
   #check pixel_size
   if not params.pixel_size_mm:

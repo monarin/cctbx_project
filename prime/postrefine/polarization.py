@@ -71,7 +71,10 @@ def resolve(frame, params, beam=None, log=None):
             else frame.get('beam_polarization_normal'))
   s0 = beam.get_s0() if beam is not None else frame.get('beam_s0')
   source = '.expt' if beam is not None else 'pickle'
-  if settings.check_consistency:
+  warn_legacy = (beam is not None and settings.model == 'legacy'
+                 and params.flag_LP_correction and not settings.check_consistency
+                 and log is not None)
+  if settings.check_consistency or warn_legacy:
     if stored is None:
       if log is not None:
         print('Polarization consistency: cannot verify; no stored normal.',
@@ -93,11 +96,17 @@ def resolve(frame, params, beam=None, log=None):
       hf = params.polarization_horizontal_fraction
       if fraction != 0.5 and ((horizontal > vertical and hf < 0.5) or
                              (vertical > horizontal and hf > 0.5)):
-        raise Sorry('polarization_horizontal_fraction=%s contradicts the '
-          'stored beam_polarization_normal=%s (fraction=%s). Set a consistent '
-          'horizontal fraction or disable '
-          'scireview.polarization.check_consistency.' %
+        message = ('polarization_horizontal_fraction=%s contradicts the '
+          'stored beam_polarization_normal=%s (fraction=%s).' %
           (hf, tuple(stored), fraction))
+        if settings.check_consistency:
+          raise Sorry(message + ' Set a consistent horizontal fraction or '
+                      'disable scireview.polarization.check_consistency.')
+        print('Warning: legacy DIALS '+message+' The configured horizontal '
+              'fraction is unchanged. Set a consistent value or use '
+              'scireview.polarization.model=vector to use beam metadata. '
+              'Keep flag_LP_correction=False if lp was already applied.', file=log)
+
   if settings.model != 'vector' or not params.flag_LP_correction:
     return None
   s1 = frame['s1'] if beam is not None and 's1' in frame else None

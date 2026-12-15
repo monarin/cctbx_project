@@ -224,7 +224,7 @@ The two are identical because (e·ŝ1)² + (n·ŝ1)² + (ŝ0·ŝ1)² = 1.
 Horizontal is lab +x projected perpendicular to `s0`; vertical completes the
 transverse basis. The azimuth therefore does not depend on detector mounting.
 The remaining approximation is `2theta` from the unit cell and Miller index,
-rather than the measured ray. Unlike vector mode, legacy mode uses hf directly
+rather than the stored predicted ray. Unlike vector mode, legacy mode uses hf directly
 and does not take the DIALS beam's fractional polarization automatically.
 
 The old run-47 maximum absolute factor difference was 0.002424. With hf=0,
@@ -293,9 +293,9 @@ frozen regression frames. No pass threshold is assigned to legacy differences.
 
 1. **Correcting twice.** If DIALS lp was applied upstream, keep PRIME's `flag_LP_correction=False`. The frozen run-47 protocol does exactly this.
 2. **PRIME's legacy default assumes lab-horizontal polarization.** It is inconsistent with run-47's vertical beam model; set hf=0 for the corresponding legacy approximation.
-3. **Legacy correction now applies to DIALS input too when LP is on.** It previously skipped that path. Vector mode uses the DIALS beam model.
+3. **Legacy correction now applies to DIALS input too when LP is on.** It previously skipped that path. The unchanged hf=1 default is wrong for the recorded post-2020 LCLS vertical polarization. Preflight warns when stored beam metadata contradicts the configured legacy horizontal fraction; it does not silently change that fraction. Vector mode uses the DIALS beam model.
 4. **Non-XTC readers and soft X-ray runs can carry the wrong stored direction** (§6).
-5. **Ray azimuth removes detector-axis dependence**, but legacy 2θ still comes from the unit cell. Vector mode uses the measured ray throughout.
+5. **Ray azimuth removes detector-axis dependence**, but legacy 2θ still comes from the unit cell. Vector mode uses the stored predicted ray throughout.
 6. **Old pickles without vectors are rejected in every mode**, including LP off. Reprocess with current DIALS or wait for a separate converter tool; there is no pixel fallback.
 
 ## 9. Opt-in vector correction and compatibility
@@ -358,21 +358,34 @@ this build; software parity does not establish broader scientific acceptance.
 
 ## 10. Geometry checks, alpha and positional residuals
 
-Before creating a run directory, PRIME validates each frame through
-`read_geometry`. It projects rays onto a plane perpendicular to the beam at the
-stored distance, then fits an affine map to (fast, slow) prediction positions
-in mm. The fit must have rank three (at least three noncollinear spots).
-Both the radial two-dimensional RMS and the distance from fitted intercept to
-stored beam centre must be at most **0.4 mm**. A failure stops the run with a
-message naming the frame and check; it does not silently reject that frame.
+Before creating a run directory, PRIME validates every frame through
+`read_geometry`. DIALS inputs compare `xyzcal.px` with exact intersections of
+stored `s1` with the reflection's assigned detector panel, including tilted
+and multi-panel geometry. Maximum radial error must not exceed
+`scireview.geometry.max_prediction_error_px=0.1` pixels. Missing panel IDs on
+a multi-panel input or inconsistent predictions stop the run.
+
+Legacy pickles lack the detector models needed for that exact check. Their
+beam-perpendicular projection and affine map are approximate: **valid tilted
+panels and mixed panel-local coordinates can fail the diagnostic**. The defaults
+remain `scireview.geometry.max_affine_rms_mm=0.4`,
+`max_intercept_error_mm=0.4`, and `legacy_on_failure=stop`. Limits must be finite
+and positive. After checking source geometry, explicitly adjust the limits or
+set `scireview.geometry.legacy_on_failure=warn` to report failed affine/rank/
+intercept checks and continue with the stored rays. This warning mode never
+bypasses missing/nonfinite rays, count checks, or forward-ray validation.
 
 Across the seven permitted run-47 inputs, radial RMS is 0.211–0.237 mm and
-intercept error is 0.149–0.181 mm. Swapping the centre or reversing predictions
-on r47_2148 gives an intercept error of 0.900 mm; the affine residual alone
-cannot detect those permutations. Near-equal beam components can hide a swap.
-These thresholds are validated for this geometry, not arbitrary detector tilts.
-The current DIALS diagnostic requires a single detector panel. Finite forward
-rays, positive distance/pixel sizes and matching observation counts are required.
+intercept error is 0.149–0.181 mm. Synthetic swapped/reversed r47_2148 metadata
+gives a 0.900 mm intercept error. Residual alone cannot detect permutations;
+near-equal centre components can hide a swap. On r47_0001, exact panel
+predictions agree but a synthetic 0.410° panel tilt gives 0.421 mm affine RMS.
+The legacy defaults therefore establish a convention check for the calibrated
+geometry, not a physical validity test for arbitrary detectors.
+
+The `s1` column used here contains stored predicted rays from the integration
+model. Txy restrains the trial model toward those predictions; it does not fit
+observed centroids. Changing that target is separate work.
 
 `alpha = atan2(abs(s1_vertical), abs(s1_horizontal))` is the angle from lab
 horizontal folded into [0, π/2], in radians. Both input routes now produce the

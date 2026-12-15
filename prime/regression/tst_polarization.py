@@ -252,8 +252,40 @@ def exercise_consistency_fraction():
                       (0.75, 1.), eps=1e-12)
 
 
+def exercise_legacy_warning():
+  """Warn on the legacy DIALS default mismatch without changing factors."""
+  from dxtbx.model import BeamFactory
+  from prime.postrefine.polarization import resolve
+  beam = BeamFactory.simple(1.)
+  beam.set_polarization_normal((1, 0, 0))
+  beam.set_polarization_fraction(0.999)
+  params = master_phil.extract()
+  log = io.StringIO()
+  assert resolve({}, params, beam=beam, log=log) is None
+  assert 'Warning:' in log.getvalue() and 'contradicts' in log.getvalue()
+  assert 'model=vector' in log.getvalue()
+  params.flag_LP_correction = False
+  log = io.StringIO()
+  resolve({}, params, beam=beam, log=log)
+  assert not log.getvalue()
+  params.flag_LP_correction = True
+  params.polarization_horizontal_fraction = 0.
+  log = io.StringIO()
+  resolve({}, params, beam=beam, log=log)
+  assert not log.getvalue()
+  params.polarization_horizontal_fraction = 1.
+  params.scireview.polarization.check_consistency = True
+  try:
+    resolve({}, params, beam=beam)
+  except Sorry as error:
+    assert 'contradicts' in str(error)
+  else:
+    raise AssertionError('Strict consistency did not stop')
+
+
 if __name__ == '__main__':
   exercise()
   exercise_input_paths()
   exercise_consistency_fraction()
+  exercise_legacy_warning()
   print('OK')

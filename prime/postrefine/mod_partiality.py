@@ -62,7 +62,7 @@ class partiality_handler(object):
       pred_slow_mm_set, pred_fast_mm_set, detector_distance_mm,
       partiality_model, flag_beam_divergence, s1_obs=None):
     # Positional offsets remain for frozen regression/standalone callers only.
-    # Post-refinement requires measured rays at its input boundary and passes
+    # Post-refinement requires stored predicted rays at its input boundary and passes
     # s1_obs explicitly. There is no coordinate-sum inference or input fallback.
     #use III.4 in Winkler et al 1979 (A35; P901) for set of miller indices
     O = sqr(my_uc.orthogonalization_matrix()).transpose()

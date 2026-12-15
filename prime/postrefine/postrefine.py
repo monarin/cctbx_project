@@ -49,15 +49,18 @@ class postref_handler(object):
     txt_exception = ' {0:40} ==> '.format(img_filename_only)
     from prime.postrefine.polarization import factors, resolve
     from prime.postrefine.geometry import read_geometry
+    experiment = None
+    if 'miller_index' in observations_pickle:
+      from prime.postrefine.polarization import experiments_for
+      experiment = experiments_for(pickle_filename)[0]
     geometry = read_geometry(observations_pickle, iparams.pixel_size_mm,
-                             input_name=pickle_filename)
+                             experiment=experiment, input_name=pickle_filename,
+                             settings=iparams.scireview.geometry)
     beam = None
     detector_distance_mm = geometry.distance_mm
     alpha_angle_obs = geometry.alpha
     s1_obs = geometry.s1
     if geometry.input_type == 'dials':
-      from prime.postrefine.polarization import experiments_for
-      experiment = experiments_for(pickle_filename)[0]
       dials_crystal = experiment.crystal
       beam = experiment.beam
       crystal_symmetry = crystal.symmetry(
